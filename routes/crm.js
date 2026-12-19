@@ -52,4 +52,14 @@ router.post('/payments', requireAdmin, crm.createPayment);
 router.get('/payments/:id', requireAdmin, crm.getPayment);
 router.patch('/payments/:id', requireAdmin, crm.updatePayment);
 
+// --- Phase A: employee management (admin only) ---
+const employeesController = require('../controllers/employeesController');
+
+router.get('/employees', requireAdmin, employeesController.listEmployees);
+router.post('/employees', requireAdmin, employeesController.createEmployee);
+router.get('/employees/:id', requireAdmin, employeesController.getEmployee);
+router.patch('/employees/:id', requireAdmin, employeesController.updateEmployee);
+router.post('/employees/:id/status', requireAdmin, employeesController.updateEmployeeStatus);
+router.post('/employees/:id/invite', requireAdmin, employeesController.inviteEmployee);
+
 module.exports = router;

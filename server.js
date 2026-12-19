@@ -5,6 +5,7 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const contactRoutes = require('./routes/contact');
 const crmRoutes = require('./routes/crm');
+const portalRoutes = require('./routes/employees');
 const {
   ADMIN_SESSION_NAME,
   createAdminSession,
@@ -71,6 +72,7 @@ app.post('/api/admin/logout', (req, res) => {
 
 app.use('/api/contact', contactRoutes);
 app.use('/api/crm', crmRoutes);
+app.use('/api/portal', portalRoutes);
 
 app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));

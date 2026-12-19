@@ -39,6 +39,14 @@ const COLLECTIONS = {
     defaultStatus: '',
     immutable: ['jobId', 'quoteId', 'customerId', 'kind'],
   },
+  // --- Phase A additions (additive; existing collections untouched) ---
+  employees: {
+    key: 'cleaning-company:employees',
+    statuses: ['active', 'inactive'],
+    defaultStatus: 'active',
+    immutable: [],
+  },
+
 };
 
 const LUA_UPDATE_BY_ID = `
@@ -112,6 +120,81 @@ local created = cjson.decode(recordJson)
 return cjson.encode({ result = 'created', record = created })
 `;
 
+const LUA_UPDATE_UNIQUE_EMAIL = `
+local items = redis.call('LRANGE', KEYS[1], 0, -1)
+local targetId = ARGV[1]
+local expectedStatus = ARGV[2]
+local expectedVersion = tonumber(ARGV[3])
+local patch = cjson.decode(ARGV[4])
+local allowedStatuses = cjson.decode(ARGV[5])
+local defaultStatus = ARGV[6]
+local uniqueField = ARGV[7]
+local uniqueValue = ARGV[8]
+
+local function normalizeStatus(status)
+  if defaultStatus == '' then
+    return ''
+  end
+  for i = 1, #allowedStatuses do
+    if status == allowedStatuses[i] then
+      return status
+    end
+  end
+  return defaultStatus
+end
+
+local function normalizeVersion(value)
+  local version = tonumber(value)
+  if version == nil or version < 1 then
+    return 1
+  end
+  return math.floor(version)
+end
+
+local targetRecord = nil
+local targetIndex = nil
+
+for index = 1, #items do
+  local decodeOk, record = pcall(cjson.decode, items[index])
+  if decodeOk and type(record) == 'table' then
+    if record.id == targetId then
+      targetRecord = record
+      targetIndex = index
+    end
+  end
+end
+
+if not targetRecord then
+  return cjson.encode({ result = 'not_found' })
+end
+
+if normalizeStatus(targetRecord.status) ~= expectedStatus then
+  return cjson.encode({ result = 'cas_failed', record = targetRecord })
+end
+if normalizeVersion(targetRecord.version) ~= expectedVersion then
+  return cjson.encode({ result = 'cas_failed', record = targetRecord })
+end
+
+if uniqueField and uniqueValue and uniqueValue ~= ''
+  and uniqueValue ~= (targetRecord[uniqueField] or '') then
+  for index = 1, #items do
+    local decodeOk, record = pcall(cjson.decode, items[index])
+    if decodeOk and type(record) == 'table' then
+      if record.id ~= targetId and record[uniqueField] == uniqueValue then
+        return cjson.encode({ result = 'duplicate_email' })
+      end
+    end
+  end
+end
+
+for key, value in pairs(patch) do
+  targetRecord[key] = value
+end
+
+redis.call('LSET', KEYS[1], targetIndex - 1, cjson.encode(targetRecord))
+return cjson.encode({ result = 'ok', record = targetRecord })
+`;
+
 function storageError(code, message) {
   const error = new Error(message);
   error.code = code;
@@ -135,6 +218,24 @@ function storageParseError() {
 
 function newId() {
   return crypto.randomUUID();
+}
+
+// Employees must never be serialized to any API response with secrets included.
+const EMPLOYEE_SECRET_FIELDS = ['passwordHash', 'inviteTokenHash', 'inviteToken', 'inviteExpiresAt', 'invitedAt'];
+
+function sanitizeEmployee(record) {
+  if (!record || typeof record !== 'object') return record;
+  const clone = { ...record };
+  for (const field of EMPLOYEE_SECRET_FIELDS) {
+    const hasField = Object.prototype.hasOwnProperty.call(clone, field);
+    if (field === 'invitedAt') {
+      // Timestamp alone is not secret but signals nothing without a token; keep it.
+      continue;
+    }
+    if (hasField) delete clone[field];
+  }
+  // Never include a rating history copy that could carry secrets in the future.
+  return clone;
 }
 
 function assertCollection(collection) {
@@ -248,7 +349,7 @@ function parseUpstashItems(items) {
 }
 
 function emptyLocalDb() {
-  return { customers: [], leads: [], quotes: [], jobs: [], payments: [] };
+  return { customers: [], leads: [], quotes: [], jobs: [], payments: [], employees: [] };
 }
 
 function ensureLocalFile() {
@@ -420,7 +521,7 @@ function validateCandidate(collection, current, candidate, id) {
   }
 }
 
-async function updateVercel(collection, id, updater) {
+async function updateVercel(collection, id, updater, options = {}) {
   const config = assertCollection(collection);
 
   for (let attempt = 0; attempt < MAX_UPDATE_ATTEMPTS; attempt += 1) {
@@ -441,23 +542,32 @@ async function updateVercel(collection, id, updater) {
     }
 
     const patch = buildPatch(current, normalizedCandidate);
+    const luaArgs = [
+      'EVAL',
+      options.unique ? LUA_UPDATE_UNIQUE_EMAIL : LUA_UPDATE_BY_ID,
+      '1',
+      config.key,
+      id,
+      config.statuses.length ? current.status : '',
+      String(current.version),
+      JSON.stringify(patch),
+      JSON.stringify(config.statuses),
+      config.defaultStatus || '',
+    ];
+    if (options.unique) {
+      luaArgs.push(options.unique.field, options.unique.value);
+    }
     const luaResult = parseLuaResult(
-      await runUpstashCommand([
-        'EVAL',
-        LUA_UPDATE_BY_ID,
-        '1',
-        config.key,
-        id,
-        config.statuses.length ? current.status : '',
-        String(current.version),
-        JSON.stringify(patch),
-        JSON.stringify(config.statuses),
-        config.defaultStatus || '',
-      ])
+      await runUpstashCommand(luaArgs)
     );
 
     if (luaResult.result === 'ok') {
       return normalizeRecord(collection, luaResult.record || normalizedCandidate);
+    }
+    if (luaResult.result === 'duplicate_email') {
+      const error = new Error('An employee with this email already exists.');
+      error.statusCode = 409;
+      throw error;
     }
     if (luaResult.result === 'not_found') {
       return null;
@@ -473,7 +583,7 @@ async function updateVercel(collection, id, updater) {
   throw error;
 }
 
-function updateLocal(collection, id, updater) {
+function updateLocal(collection, id, updater, options = {}) {
   assertCollection(collection);
   const db = readLocalDbSync();
   const records = db[collection];
@@ -492,20 +602,36 @@ function updateLocal(collection, id, updater) {
     normalized.updatedAt = new Date().toISOString();
   }
 
+  if (options.unique && normalized[options.unique.field] !== undefined) {
+    const uniqueField = options.unique.field;
+    const uniqueValue = String(normalized[uniqueField]);
+    const currentValue = String(current[uniqueField] || '');
+    if (uniqueValue !== currentValue && uniqueValue !== '') {
+      const duplicate = records.find((record) => record
+        && record.id !== id
+        && String(record[uniqueField] || record.email || '').toLowerCase() === uniqueValue.toLowerCase());
+      if (duplicate) {
+        const error = new Error('An employee with this email already exists.');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+  }
+
   records[index] = normalized;
   writeLocalDbSync(db);
   return normalizeRecord(collection, normalized);
 }
 
-async function update(collection, id, updater) {
+async function update(collection, id, updater, options = {}) {
   assertCollection(collection);
   if (typeof updater !== 'function') {
     throw new Error('update requires an updater function.');
   }
   if (process.env.VERCEL) {
-    return updateVercel(collection, id, updater);
+    return updateVercel(collection, id, updater, options);
   }
-  return updateLocal(collection, id, updater);
+  return updateLocal(collection, id, updater, options);
 }
 
 module.exports = {
@@ -516,5 +642,6 @@ module.exports = {
   newId,
   normalizeRecord,
   readAll,
+  sanitizeEmployee,
   update,
 };
