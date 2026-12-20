@@ -56,4 +56,3 @@ Pure Cleaning offers residential cleaning, commercial cleaning, deep cleaning, m
 
 ## Data storage
 Submissions are kept in `data/submissions.json` for demo and small-business usage. This is enough for a local MVP and can be swapped to PostgreSQL, MongoDB, or SQLite later without changing the controller interface.
-# CleaningCompany
