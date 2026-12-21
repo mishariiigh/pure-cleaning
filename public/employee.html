@@ -549,6 +549,20 @@
       });
       document.getElementById('jobs-refresh').addEventListener('click', loadJobs);
 
+      document.getElementById('jobs-grid').addEventListener('click', (event) => {
+        const acceptBtn = event.target.closest('[data-job-accept]');
+        if (acceptBtn) {
+          event.preventDefault();
+          handleAccept(acceptBtn.dataset.jobAccept);
+          return;
+        }
+        const rejectBtn = event.target.closest('[data-job-reject]');
+        if (rejectBtn) {
+          event.preventDefault();
+          handleReject(rejectBtn.dataset.jobReject);
+        }
+      });
+
       inviteForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const submitBtn = document.getElementById('invite-submit');
