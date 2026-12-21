@@ -702,7 +702,7 @@
           <td><strong>${escapeHtml(job.service)}</strong><small>${escapeHtml(job.serviceAddress || '')}</small></td>
           <td>${escapeHtml(job.customerName || customerName(job.customerId))}</td>
           <td>${escapeHtml(formatDate(job.scheduledDate))}${job.startTime ? `<small>${escapeHtml(job.startTime)}${job.estimatedDurationMinutes ? ` · ${escapeHtml(job.estimatedDurationMinutes)} min` : ''}</small>` : ''}</td>
-          <td>${escapeHtml(job.assignedTo || '—')}</td>
+          <td>${job.activeAssignments && job.activeAssignments.length ? job.activeAssignments.map((a) => `${escapeHtml(a.employeeName)} (${escapeHtml(a.status)})`).join(', ') : '—'}</td>
           <td>${job.finalPrice == null ? '—' : money(job.finalPrice)}<small>quoted ${money(job.quotedAmount)}</small></td>
           <td>${money(job.amountPaid)}<small>outstanding ${money(job.outstandingBalance)} · ${escapeHtml(statusLabel(job.paymentStatus))}</small></td>
           <td>${badge(job.status)}</td>
@@ -2044,6 +2044,7 @@
             closeConfirm();
             showMessage('Assignment cancelled.', 'success');
             await openJobAssignments(assignmentJobId);
+            await loadAll({ silent: true });
           } catch (error) {
             showMessage(error.message || 'Unable to cancel assignment.', 'error');
           }

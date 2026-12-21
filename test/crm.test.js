@@ -3758,5 +3758,98 @@ test('scheduling edit vs generation locking', async (t) => {
       assert.equal(res.json.ok, true);
       assert.ok(Array.isArray(res.json.jobs));
     });
+
+    await t.test('22. Jobs list includes activeAssignments for pending assignment', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-pending', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found');
+      assert.ok(Array.isArray(job.activeAssignments));
+      assert.equal(job.activeAssignments.length, 1);
+      assert.equal(job.activeAssignments[0].employeeName, 'Employee One');
+      assert.equal(job.activeAssignments[0].status, 'pending');
+      assert.equal(job.activeAssignments[0].employeeId, emp1);
+    });
+
+    await t.test('23. Jobs list includes activeAssignments for accepted assignment', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: emp1, version: 1 }],
+        [{ id: 'a-accepted', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found');
+      assert.equal(job.activeAssignments.length, 1);
+      assert.equal(job.activeAssignments[0].employeeName, 'Employee One');
+      assert.equal(job.activeAssignments[0].status, 'accepted');
+    });
+
+    await t.test('24. Jobs list shows multiple active assignments', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [
+          { id: 'a-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 },
+          { id: 'a-2', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 },
+        ]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found');
+      assert.equal(job.activeAssignments.length, 2);
+      const names = job.activeAssignments.map((a) => a.employeeName).sort();
+      assert.deepEqual(names, ['Employee One', 'Employee Two']);
+      const statuses = job.activeAssignments.map((a) => a.status).sort();
+      assert.deepEqual(statuses, ['accepted', 'pending']);
+    });
+
+    await t.test('25. Rejected and cancelled assignments excluded from active display', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [
+          { id: 'a-rejected', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'rejected', version: 1 },
+          { id: 'a-cancelled', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'cancelled', version: 1 },
+        ]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found');
+      assert.equal(job.activeAssignments.length, 0, 'rejected/cancelled assignments should not appear as active');
+    });
+
+    await t.test('26. Jobs list does not expose employee secrets', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', email: 'emp1@example.com', passwordHash: 'secret-hash', inviteTokenHash: 'token-hash', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-pending', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const text = res.text;
+      assert.ok(!text.includes('passwordHash'), 'passwordHash must not be exposed');
+      assert.ok(!text.includes('inviteTokenHash'), 'inviteTokenHash must not be exposed');
+      assert.ok(!text.includes('inviteToken'), 'inviteToken must not be exposed');
+      assert.ok(!text.includes('inviteExpiresAt'), 'inviteExpiresAt must not be exposed');
+    });
   });
 });

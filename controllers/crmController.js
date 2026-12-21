@@ -1522,19 +1522,52 @@ async function convertQuoteToJob(req, res) {
 
 async function listJobs(req, res) {
   try {
-    const [jobs, payments, customers] = await Promise.all([
+    const [jobs, payments, customers, assignments, employees] = await Promise.all([
       crmStore.readAll('jobs'),
       crmStore.readAll('payments'),
       crmStore.readAll('customers'),
+      crmStore.readAll('assignments'),
+      crmStore.readAll('employees'),
     ]);
     const customerById = new Map(customers.map((customer) => [customer.id, customer]));
+    const employeeById = new Map();
+    for (const emp of employees) {
+      const view = crmStore.sanitizeEmployee(crmStore.normalizeRecord('employees', emp));
+      const firstName = view.firstName || '';
+      const lastName = view.lastName || '';
+      const fallbackName = view.name || '';
+      const displayName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : fallbackName;
+      employeeById.set(view.id, {
+        id: view.id,
+        name: displayName,
+      });
+    }
+    const assignmentsByJob = new Map();
+    for (const a of assignments) {
+      if (a.status === 'pending' || a.status === 'accepted') {
+        const list = assignmentsByJob.get(a.jobId) || [];
+        const emp = employeeById.get(a.employeeId);
+        list.push({
+          id: a.id,
+          employeeId: a.employeeId,
+          employeeName: emp ? emp.name : 'Unknown employee',
+          status: a.status,
+          assignedAt: a.assignedAt || '',
+        });
+        assignmentsByJob.set(a.jobId, list);
+      }
+    }
     const search = req.query.search || '';
     const status = req.query.status || '';
     const customerId = req.query.customerId || '';
     const from = req.query.from || '';
     const to = req.query.to || '';
     const filtered = jobs
-      .map((item) => jobView(item, { customer: customerById.get(item.customerId) || null, payments }))
+      .map((item) => {
+        const job = jobView(item, { customer: customerById.get(item.customerId) || null, payments });
+        job.activeAssignments = assignmentsByJob.get(item.id) || [];
+        return job;
+      })
       .filter((job) => !status || job.status === status)
       .filter((job) => !customerId || job.customerId === customerId)
       .filter((job) => !from || (job.scheduledDate && job.scheduledDate >= from))
