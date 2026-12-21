@@ -364,15 +364,52 @@ test('Phase A — employee management & portal auth foundations', async (t) => {
     assert.equal(second.status, 201, JSON.stringify(second.json));
     const secondId = second.json.employee.id;
 
-    const results = await Promise.all([
-      req('PATCH', `/api/crm/employees/${employeeId}`, { email: 'contested@example.com' }),
-      req('PATCH', `/api/crm/employees/${secondId}`, { email: 'contested@example.com' }),
-    ]);
+    // Record both employees' original email, emailLower, and version before the race.
+    const emp1Before = await req('GET', `/api/crm/employees/${employeeId}`);
+    assert.equal(emp1Before.status, 200, JSON.stringify(emp1Before.json));
+    const emp2Before = await req('GET', `/api/crm/employees/${secondId}`);
+    assert.equal(emp2Before.status, 200, JSON.stringify(emp2Before.json));
+    const original1 = {
+      email: emp1Before.json.employee.email,
+      emailLower: emp1Before.json.employee.emailLower,
+      version: emp1Before.json.employee.version,
+    };
+    const original2 = {
+      email: emp2Before.json.employee.email,
+      emailLower: emp2Before.json.employee.emailLower,
+      version: emp2Before.json.employee.version,
+    };
+
+    const contested = 'contested@example.com';
+    const attempts = [
+      { id: employeeId, patch: () => req('PATCH', `/api/crm/employees/${employeeId}`, { email: contested }) },
+      { id: secondId, patch: () => req('PATCH', `/api/crm/employees/${secondId}`, { email: contested }) },
+    ];
+    const results = await Promise.all(attempts.map((a) => a.patch()));
 
     const successes = results.filter((r) => r.status === 200);
     const conflicts = results.filter((r) => r.status === 409);
     assert.equal(successes.length, 1, `expected exactly one successful update, got ${successes.length}`);
     assert.equal(conflicts.length, 1, `expected exactly one conflict, got ${conflicts.length}`);
+
+    // Identify the winner and loser from the actual responses.
+    const winnerIndex = results.findIndex((r) => r.status === 200);
+    const loserIndex = results.findIndex((r) => r.status === 409);
+    const winnerId = attempts[winnerIndex].id;
+    const loserId = attempts[loserIndex].id;
+    const winner = successes[0].json.employee;
+    assert.equal(winner.id, winnerId, 'winner response must identify the employee that won');
+    assert.equal(winner.email, contested, 'winner must hold the contested email');
+    assert.equal(winner.emailLower, contested, 'winner emailLower must equal the contested email');
+
+    // The losing employee retains their exact original email and emailLower, with version unchanged.
+    const loserRes = await req('GET', `/api/crm/employees/${loserId}`);
+    assert.equal(loserRes.status, 200, JSON.stringify(loserRes.json));
+    const loser = loserRes.json.employee;
+    const original = loserId === employeeId ? original1 : original2;
+    assert.equal(loser.email, original.email, 'loser must retain their original email');
+    assert.equal(loser.emailLower, original.emailLower, 'loser must retain their original emailLower');
+    assert.equal(loser.version, original.version, 'loser version must be unchanged after the rejected PATCH');
 
     const stored = fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8');
     const employees = JSON.parse(stored).employees;
@@ -380,7 +417,7 @@ test('Phase A — employee management & portal auth foundations', async (t) => {
     const emp2 = employees.find((e) => e.id === secondId);
     const emails = [emp1.email, emp2.email].filter(Boolean);
     assert.equal(new Set(emails).size, 2, 'both employees must retain distinct emails');
-    assert.equal(emails.filter((e) => e === 'contested@example.com').length, 1, 'exactly one employee has the contested email');
+    assert.equal(emails.filter((e) => e === contested).length, 1, 'exactly one employee has the contested email');
   });
 
   await t.test('successful email change to a unique address', async () => {

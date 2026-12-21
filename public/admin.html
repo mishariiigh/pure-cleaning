@@ -152,6 +152,7 @@
           <button type="button" class="btn section-btn" id="nav-customers" data-section="customers" aria-pressed="false">Customers</button>
           <button type="button" class="btn section-btn" id="nav-calendar" data-section="calendar" aria-pressed="false">Calendar</button>
           <button type="button" class="btn section-btn" id="nav-payments" data-section="payments" aria-pressed="false">Payments</button>
+          <button type="button" class="btn section-btn" id="nav-contracts" data-section="contracts" aria-pressed="false">Contracts</button>
         </div>
 
         <div id="dashboard-message" class="message" role="status" aria-live="polite" hidden>
@@ -297,6 +298,28 @@
             </table></div>
           </div>
         </section>
+
+        <section id="section-contracts" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Contracts</h2><p>Commercial service contracts. Active contracts generate recurring cleaning jobs on their scheduled days.</p></div>
+              <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn ghost" id="export-contracts">Export CSV</button>
+                <button type="button" class="btn primary" id="create-contract">New contract</button>
+                <button type="button" class="btn" id="generate-all-contracts">Generate jobs for all active</button>
+              </div>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="contract-search">Search</label><input id="contract-search" type="search" placeholder="Business, contact, address…" /></div>
+              <div class="field"><label for="contract-status-filter">Status</label><select id="contract-status-filter"><option value="">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+              <button type="button" class="btn" id="contract-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Business</th><th>Contact</th><th>Address</th><th>Frequency</th><th>Price</th><th>Schedule</th><th>Status</th><th>Generated jobs</th><th>Actions</th></tr></thead>
+              <tbody id="contracts-body"></tbody>
+            </table></div>
+          </div>
+        </section>
       </section>
     </main>
 
@@ -362,6 +385,7 @@
         calendarDate: dateToString(new Date()),
         calendarJobs: [],
         filteredLeads: [],
+        contracts: [],
       };
       let formContext = null;
       let detailContext = null;
@@ -393,7 +417,7 @@
       function statusLabel(status) {
         const labels = {
           new: 'New', contacted: 'Contacted', qualified: 'Qualified', converted: 'Converted', lost: 'Lost',
-          draft: 'Draft', sent: 'Sent', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', cancelled: 'Cancelled',
+          draft: 'Draft', active: 'Active', paused: 'Paused', sent: 'Sent', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', cancelled: 'Cancelled',
           unscheduled: 'Unscheduled', scheduled: 'Scheduled', confirmed: 'Confirmed', in_progress: 'In Progress',
           completed: 'Completed', no_show: 'No Show', unpaid: 'Unpaid', deposit_paid: 'Deposit Paid',
           partially_paid: 'Partially Paid', paid: 'Paid', refunded: 'Refunded', deleted: 'Deleted',
@@ -455,7 +479,7 @@
           control = `<select id="field-${escapeHtml(name)}" name="${escapeHtml(name)}"${req}>${(opts || []).map((o) => {
             const val = Array.isArray(o) ? o[0] : o.value;
             const text = Array.isArray(o) ? o[1] : o.label;
-            const selected = String(val) === String(value) ? ' selected' : '';
+            const selected = (Array.isArray(value) ? value.map(String).includes(String(val)) : String(val) === String(value)) ? ' selected' : '';
             return `<option value="${escapeHtml(val)}"${selected}>${escapeHtml(text)}</option>`;
           }).join('')}</select>`;
         } else {
@@ -495,13 +519,14 @@
         if (from) params.set('from', from);
         if (to) params.set('to', to);
         const overviewUrl = params.toString() ? `/api/crm/overview?${params.toString()}` : '/api/crm/overview';
-        const [overview, customers, leads, quotes, jobs, payments] = await Promise.all([
+        const [overview, customers, leads, quotes, jobs, payments, contracts] = await Promise.all([
           fetchJson(overviewUrl),
           fetchJson('/api/crm/customers'),
           fetchJson('/api/crm/leads'),
           fetchJson('/api/crm/quotes'),
           fetchJson('/api/crm/jobs'),
           fetchJson('/api/crm/payments'),
+          fetchJson('/api/crm/contracts'),
         ]);
         state.overview = overview;
         state.customers = customers.customers || [];
@@ -510,12 +535,14 @@
         state.quotes = quotes.quotes || [];
         state.jobs = jobs.jobs || [];
         state.payments = payments.payments || [];
+        state.contracts = contracts.contracts || [];
         renderOverview();
         renderCustomers();
         renderLeads();
         renderQuotes();
         renderJobs();
         renderPayments();
+        renderContracts();
         if (state.section === 'calendar') renderCalendar();
         if (!options.silent) hideMessage();
       }
@@ -652,6 +679,25 @@
           <td>${escapeHtml(p.reference || '—')}</td>
           <td><div class="row-actions"><button type="button" class="btn small" data-payment-view="${escapeHtml(p.id)}">View</button><button type="button" class="btn small" data-payment-edit="${escapeHtml(p.id)}">Edit</button></div></td>
         </tr>`).join('') : '<tr><td colspan="8" class="empty">No payments recorded.</td></tr>';
+      }
+
+      function filteredContracts() {
+        const q = $('contract-search').value.trim().toLowerCase();
+        const status = $('contract-status-filter').value;
+        return state.contracts.filter((c) => (!status || c.status === status)).filter((c) => !q || [c.businessName, c.contactName, c.contactPhone, c.contactEmail, c.cleaningAddress, c.billingAddress, c.instructions].some((v) => String(v || '').toLowerCase().includes(q))).sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+      }
+      function renderContracts() {
+        const rows = filteredContracts();
+        $('contracts-body').innerHTML = rows.length ? rows.map((c) => `<tr>
+          <td><strong>${escapeHtml(c.businessName)}</strong><small>${escapeHtml(c.pricingModel || '—')}</small></td>
+          <td>${escapeHtml(c.contactName)}<small>${escapeHtml(c.contactPhone || '')}<br>${escapeHtml(c.contactEmail || '')}</small></td>
+          <td>${escapeHtml(c.cleaningAddress)}<br><small style="color:var(--muted);">${escapeHtml(c.billingAddress || '—')}</small></td>
+          <td>${escapeHtml(String(c.billingFrequency || 'weekly').charAt(0).toUpperCase() + String(c.billingFrequency || 'weekly').slice(1))}<br>${money(c.priceCents / 100)}</td>
+          <td>${escapeHtml((c.cleaningDays || []).join(', '))}<br><small>${escapeHtml(c.preferredTime || 'any time')}</small></td>
+          <td>${badge(c.status)}</td>
+          <td><span id="contract-job-count-${escapeHtml(c.id)}">—</span></td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-contract-view="${escapeHtml(c.id)}">View</button><button type="button" class="btn small" data-contract-edit="${escapeHtml(c.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="9" class="empty">No contracts found.</td></tr>';
       }
 
       function calendarRange() {
@@ -830,6 +876,47 @@
         setDetails(p.kind === 'refund' ? 'Refund' : 'Payment', '', `
           ${detailsList([['Amount', money(p.amount)], ['Kind', escapeHtml(p.kind)], ['Method', escapeHtml(p.method)], ['Date', escapeHtml(formatDate(p.paymentDate))], ['Reference', escapeHtml(p.reference)], ['Customer', escapeHtml(p.customerName || customerName(p.customerId))], ['Job', escapeHtml(p.jobLabel)], ['Quote', escapeHtml(p.quoteLabel)], ['Recorded', escapeHtml(formatDateTime(p.createdAt))]])}
         `, [{ action: 'edit', label: 'Edit payment' }]);
+      }
+
+      async function openContractDetails(id) {
+        const data = await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}`);
+        const c = data.contract;
+        detailContext = { type: 'contract', id };
+        const jobs = data.jobs || [];
+        const upcoming = jobs.filter((j) => ['unscheduled', 'scheduled', 'confirmed', 'in_progress'].includes(j.status)).slice(0, 5);
+        const actions = [];
+        if (c.status === 'draft') actions.push({ action: 'status-active', label: 'Activate', className: 'success' });
+        if (c.status === 'active') actions.push({ action: 'status-paused', label: 'Pause', className: 'danger' });
+        if (c.status === 'paused') actions.push({ action: 'status-active', label: 'Reactivate', className: 'success' });
+        if (c.status === 'active') actions.push({ action: 'generate-jobs', label: 'Generate upcoming jobs', className: 'primary' });
+        actions.push({ action: 'edit', label: 'Edit contract' });
+        setDetails(`Contract — ${c.businessName}`, c.status, `
+          ${detailsList([
+            ['Customer', escapeHtml(c.customerName || customerName(c.customerId)) || '—'],
+            ['Contact', escapeHtml(c.contactName)],
+            ['Phone', escapeHtml(c.contactPhone || '—')],
+            ['Email', escapeHtml(c.contactEmail || '—')],
+            ['Cleaning address', escapeHtml(c.cleaningAddress)],
+            ['Billing address', escapeHtml(c.billingAddress || '—')],
+            ['Start date', escapeHtml(formatDate(c.startDate))],
+            ['End date', escapeHtml(formatDate(c.endDate))],
+            ['Pricing model', escapeHtml(c.pricingModel || '—')],
+            ['Price', money(c.priceCents / 100)],
+            ['Billing frequency', escapeHtml(String(c.billingFrequency || 'weekly').charAt(0).toUpperCase() + String(c.billingFrequency || 'weekly').slice(1))],
+            ['Cleaning days', escapeHtml((c.cleaningDays || []).join(', '))],
+            ['Preferred time', escapeHtml(c.preferredTime || '—')],
+            ['Estimated duration', c.estimatedDurationMinutes == null ? '—' : `${escapeHtml(c.estimatedDurationMinutes)} minutes`],
+            ['Employee count', c.employeeCount == null ? '—' : escapeHtml(c.employeeCount)],
+            ['Instructions', escapeHtml(c.instructions || '—')],
+            ['Last generated through', escapeHtml(formatDate(c.lastGeneratedThrough))],
+            ['Created', escapeHtml(formatDateTime(c.createdAt))],
+            ['Updated', escapeHtml(formatDateTime(c.updatedAt))],
+            ['Version', escapeHtml(c.version || 1)],
+          ])}
+          <h3 style="color:var(--primary-dark); margin-top:1rem;">Generated jobs (${jobs.length})</h3>
+          ${jobs.length ? jobs.map((j) => `<div class="cal-row"><span>${escapeHtml(formatDate(j.scheduledDate))} ${escapeHtml(j.startTime || '')}</span><span>${escapeHtml(j.service)}</span>${badge(j.status)}<button type="button" class="btn small" data-open-job="${escapeHtml(j.id)}">Open job</button></div>`).join('') : '<p class="muted">No generated jobs yet.</p>'}
+          ${upcoming.length ? `<h4 style="color:var(--primary-dark); margin-top:.75rem;">Upcoming</h4>${upcoming.map((j) => `<div class="cal-row"><span>${escapeHtml(formatDate(j.scheduledDate))}</span>${badge(j.status)}</div>`).join('')}` : ''}
+        `, actions);
       }
 
       function customerFormValues(customer = {}) {
@@ -1145,6 +1232,94 @@
         });
       }
 
+      function contractFormValues(contract = {}) {
+        // Editing must pre-select the contract's actual cleaning days so an
+        // unrelated field change cannot silently rewrite the schedule.
+        const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Biweekly'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly']];
+        const pricingModels = [['per_visit', 'Per visit'], ['per_period', 'Per period']];
+        const days = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+        return fieldHtml('businessName', 'Business name', { value: contract.businessName || '', required: true })
+          + fieldHtml('contactName', 'Contact name', { value: contract.contactName || '', required: true })
+          + fieldHtml('contactPhone', 'Contact phone', { value: contract.contactPhone || '', type: 'tel' })
+          + fieldHtml('contactEmail', 'Contact email', { value: contract.contactEmail || '', type: 'email' })
+          + fieldHtml('customerId', 'Customer (optional)', { type: 'select', value: contract.customerId || '', options: customerOptions(contract.customerId || '') })
+          + fieldHtml('cleaningAddress', 'Cleaning address', { value: contract.cleaningAddress || '', required: true, full: true })
+          + fieldHtml('billingAddress', 'Billing address (optional)', { value: contract.billingAddress || '', full: true })
+          + fieldHtml('startDate', 'Start date', { value: contract.startDate ? String(contract.startDate).slice(0, 10) : '', type: 'date', required: true })
+          + fieldHtml('endDate', 'End date (optional, leave blank for ongoing)', { value: contract.endDate ? String(contract.endDate).slice(0, 10) : '', type: 'date' })
+          + fieldHtml('pricingModel', 'Pricing model', { type: 'select', value: contract.pricingModel || 'per_visit', options: pricingModels })
+          + fieldHtml('priceCents', 'Price (cents)', { value: contract.priceCents == null ? '' : contract.priceCents, type: 'number', step: '1', min: '0', required: true })
+          + fieldHtml('billingFrequency', 'Billing frequency', { type: 'select', value: contract.billingFrequency || 'weekly', options: frequencies })
+          + fieldHtml('cleaningDays', 'Cleaning days', { type: 'select', value: Array.isArray(contract.cleaningDays) ? contract.cleaningDays : [], multiple: true, options: days.map(([k, v]) => [k, v]) })
+          + fieldHtml('preferredTime', 'Preferred time', { value: contract.preferredTime || '', type: 'time' })
+          + fieldHtml('estimatedDurationMinutes', 'Estimated duration (minutes)', { value: contract.estimatedDurationMinutes == null ? '' : contract.estimatedDurationMinutes, type: 'number', step: '1', min: '1', max: '1440' })
+          + fieldHtml('employeeCount', 'Employee count', { value: contract.employeeCount == null ? '' : contract.employeeCount, type: 'number', step: '1', min: '1', max: '50' })
+          + fieldHtml('instructions', 'Instructions', { type: 'textarea', value: contract.instructions || '', full: true });
+      }
+      function contractPayload(contract = null) {
+        const cleaningDaysRaw = document.getElementById('field-cleaningDays');
+        const cleaningDays = cleaningDaysRaw ? Array.from(cleaningDaysRaw.selectedOptions).map((o) => o.value) : [];
+        // Cleaning-days rules:
+        // - selected days in the form always win;
+        // - a new contract defaults to Mon-Fri when no days are chosen;
+        // - an edit submits exactly what was selected, so an intentional clear
+        //   is never silently restored as the old schedule. The backend
+        //   requires at least one cleaning day, so the form validates this
+        //   before submission.
+        const defaultDays = !contract ? ['mon', 'tue', 'wed', 'thu', 'fri'] : [];
+        return {
+          businessName: getField('businessName'),
+          contactName: getField('contactName'),
+          contactPhone: getField('contactPhone'),
+          contactEmail: getField('contactEmail'),
+          customerId: getField('customerId') || null,
+          cleaningAddress: getField('cleaningAddress'),
+          billingAddress: getField('billingAddress') || null,
+          startDate: getField('startDate') || null,
+          endDate: getField('endDate') || null,
+          pricingModel: getField('pricingModel'),
+          priceCents: Number(getField('priceCents') || 0),
+          billingFrequency: getField('billingFrequency'),
+          cleaningDays: cleaningDays.length ? cleaningDays : defaultDays,
+          preferredTime: getField('preferredTime') || null,
+          estimatedDurationMinutes: getField('estimatedDurationMinutes') === '' ? null : Number(getField('estimatedDurationMinutes')),
+          employeeCount: getField('employeeCount') === '' ? null : Number(getField('employeeCount')),
+          instructions: getField('instructions'),
+        };
+      }
+      function openContractForm({ contract = null, afterSave = null } = {}) {
+        openEntityForm({
+          title: contract ? 'Edit contract' : 'New contract',
+          submitLabel: contract ? 'Save changes' : 'Create contract',
+          bodyHtml: contractFormValues(contract || {}),
+          context: { contract, afterSave },
+          onSubmit: async () => {
+            const payload = contractPayload(contract);
+            if (payload.cleaningDays.length === 0) {
+              document.getElementById('entity-form-status').textContent = 'Select at least one cleaning day.';
+              return;
+            }
+            if (!payload.preferredTime && payload.pricingModel === 'per_visit' && payload.priceCents <= 0) {
+              document.getElementById('entity-form-status').textContent = 'Price must be greater than zero.';
+              return;
+            }
+            let result;
+            if (contract) {
+              result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(contract.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            } else {
+              result = await fetchJson('/api/crm/contracts', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            if (afterSave) await afterSave(result.contract);
+            return { message: 'Contract saved.' };
+          },
+        });
+      }
+
       function openRescheduleForm(job) {
         openEntityForm({
           title: 'Reschedule job',
@@ -1281,6 +1456,7 @@
       ['quote-search', 'quote-status-filter'].forEach((id) => $(id).addEventListener('input', renderQuotes));
       ['job-search', 'job-status-filter'].forEach((id) => $(id).addEventListener('input', renderJobs));
       ['customer-search', 'customer-type-filter'].forEach((id) => $(id).addEventListener('input', renderCustomers));
+      ['contract-search', 'contract-status-filter'].forEach((id) => $(id).addEventListener('input', renderContracts));
 
       $('create-customer').addEventListener('click', () => openCustomerForm());
       $('create-lead').addEventListener('click', () => {
@@ -1300,6 +1476,19 @@
       $('create-quote').addEventListener('click', () => openQuoteForm());
       $('create-job').addEventListener('click', () => openJobForm());
       $('record-payment').addEventListener('click', () => openPaymentForm());
+      $('create-contract').addEventListener('click', () => openContractForm());
+      $('generate-all-contracts').addEventListener('click', async () => {
+        const activeContracts = state.contracts.filter((c) => c.status === 'active');
+        let generated = 0;
+        for (const c of activeContracts) {
+          try {
+            const result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(c.id)}/generate-jobs`, { method: 'POST', headers: jsonHeaders() });
+            generated += (result.generated || []).length;
+          } catch {}
+        }
+        await loadAll({ silent: true });
+        showMessage(`Generated jobs for ${activeContracts.length} active contract(s), ${generated} new job(s).`, 'success');
+      });
       $('export-leads').addEventListener('click', exportLeadsCsv);
 
       document.querySelectorAll('.cal-mode').forEach((btn) => btn.addEventListener('click', () => { state.calendarMode = btn.dataset.mode; renderCalendar(); }));
@@ -1418,6 +1607,12 @@
             if (payment) openPaymentForm({ payment });
             return;
           }
+          if (target.dataset.contractView) { await openContractDetails(target.dataset.contractView); return; }
+          if (target.dataset.contractEdit) {
+            const contract = state.contracts.find((item) => item.id === target.dataset.contractEdit);
+            if (contract) openContractForm({ contract });
+            return;
+          }
           if (target.dataset.detailAction) { await handleDetailAction(target.dataset.detailAction); return; }
         } catch (error) {
           showMessage(error.message || 'Action failed.', 'error');
@@ -1495,6 +1690,33 @@
         if (type === 'customer' && action === 'record-payment') {
           closeModal('details-modal');
           openPaymentForm({ preset: { recordFor: `customer:${id}` } });
+        }
+        if (type === 'contract') {
+          if (action === 'edit') {
+            closeModal('details-modal');
+            const contract = state.contracts.find((c) => c.id === id);
+            if (contract) openContractForm({ contract });
+          } else if (action === 'generate-jobs') {
+            closeModal('details-modal');
+            const contract = state.contracts.find((c) => c.id === id);
+            if (contract) {
+              try {
+                const result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}/generate-jobs`, { method: 'POST', headers: jsonHeaders() });
+                await loadAll({ silent: true });
+                showMessage(`Generated ${(result.generated || []).length} new job(s) for ${contract.businessName}.`, 'success');
+              } catch (error) {
+                showMessage(error.message || 'Job generation failed.', 'error');
+              }
+            }
+          } else if (action.startsWith('status-')) {
+            const status = action.slice('status-'.length);
+            openConfirm(`Move this contract to ${statusLabel(status)}?`, async () => {
+              await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}/status`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ status }) });
+              await loadAll({ silent: true });
+              showMessage(`Contract moved to ${statusLabel(status)}.`, 'success');
+              await openContractDetails(id);
+            });
+          }
         }
       }
 

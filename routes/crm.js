@@ -62,4 +62,13 @@ router.patch('/employees/:id', requireAdmin, employeesController.updateEmployee)
 router.post('/employees/:id/status', requireAdmin, employeesController.updateEmployeeStatus);
 router.post('/employees/:id/invite', requireAdmin, employeesController.inviteEmployee);
 
+// --- Phase B: commercial contracts (admin only) ---
+router.get('/contracts', requireAdmin, crm.listContracts);
+router.post('/contracts', requireAdmin, crm.createContract);
+router.get('/contracts/:id', requireAdmin, crm.getContract);
+router.patch('/contracts/:id', requireAdmin, crm.updateContract);
+router.post('/contracts/:id/status', requireAdmin, crm.updateContractStatus);
+router.post('/contracts/:id/generate-jobs', requireAdmin, crm.generateJobs);
+router.get('/contracts/:id/jobs', requireAdmin, crm.getContract);
+
 module.exports = router;

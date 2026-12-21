@@ -11,6 +11,8 @@ const PROPERTY_TYPES = ['Residential', 'Commercial', 'Other'];
 const PAYMENT_METHODS = ['Cash', 'Card', 'Bank transfer', 'Cheque', 'Other'];
 const PAYMENT_KINDS = ['payment', 'refund'];
 
+const GENERATION_LOCK_TTL_MS = 30000;
+
 const LEAD_TRANSITIONS = {
   new: ['contacted', 'qualified', 'lost'],
   contacted: ['qualified', 'lost', 'new'],
@@ -2025,29 +2027,690 @@ async function getCalendar(req, res) {
   }
 }
 
+// ===== Contracts =====
+
+const CONTRACT_STATUSES = crmStore.COLLECTIONS.contracts.statuses;
+const PRICING_MODELS = ['per_visit', 'per_period'];
+const BILLING_FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly'];
+const DAYS_OF_WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+const CONTRACT_TRANSITIONS = {
+  draft: ['active', 'cancelled'],
+  active: ['paused', 'completed', 'cancelled'],
+  paused: ['active', 'completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
+
+const CONTRACT_SCHEDULING_FIELDS = ['cleaningDays', 'preferredTime', 'estimatedDurationMinutes', 'startDate', 'endDate', 'priceCents', 'pricingModel'];
+
+function validateContract(bodyInput, { partial = false } = {}) {
+  const body = { ...(bodyInput || {}) };
+  const errors = {};
+  const data = {};
+
+  valString(errors, data, body, 'customerId', { max: 120 });
+  if (data.customerId === '') data.customerId = null;
+
+  valString(errors, data, body, 'businessName', { max: 200, required: !partial });
+  valString(errors, data, body, 'contactName', { max: 160, required: !partial });
+  valString(errors, data, body, 'contactPhone', { max: 40 });
+  valString(errors, data, body, 'contactEmail', { max: 254 });
+  valString(errors, data, body, 'cleaningAddress', { max: 500, required: !partial });
+  valString(errors, data, body, 'billingAddress', { max: 500 });
+  valDate(errors, data, body, 'startDate', { required: !partial });
+  valDate(errors, data, body, 'endDate');
+  valEnum(errors, data, body, 'pricingModel', PRICING_MODELS, { required: !partial });
+  valInt(errors, data, body, 'priceCents', { min: 0, max: 10000000, required: !partial });
+  valEnum(errors, data, body, 'billingFrequency', BILLING_FREQUENCIES, { required: !partial });
+
+  if (has(body, 'cleaningDays')) {
+    const days = body.cleaningDays;
+    if (Array.isArray(days) && days.length > 0 && days.every((d) => DAYS_OF_WEEK.includes(d))) {
+      data.cleaningDays = [...new Set(days)];
+    } else if (days === null || days === undefined) {
+      data.cleaningDays = null;
+    } else {
+      errors.cleaningDays = 'Cleaning days must be a non-empty array of weekday codes.';
+    }
+  }
+
+  valTime(errors, data, body, 'preferredTime');
+  valInt(errors, data, body, 'estimatedDurationMinutes', { min: 1, max: 1440 });
+  valInt(errors, data, body, 'employeeCount', { min: 1, max: 50 });
+  valString(errors, data, body, 'instructions', { max: 2000 });
+
+  if (!partial) {
+    ensureDefaults(data, {
+      customerId: null,
+      businessName: '',
+      contactName: '',
+      contactPhone: '',
+      contactEmail: '',
+      cleaningAddress: '',
+      billingAddress: '',
+      startDate: null,
+      endDate: null,
+      pricingModel: 'per_visit',
+      priceCents: 0,
+      billingFrequency: 'weekly',
+      cleaningDays: ['mon', 'tue', 'wed', 'thu', 'fri'],
+      preferredTime: null,
+      estimatedDurationMinutes: null,
+      employeeCount: null,
+      instructions: '',
+    });
+  }
+
+  validateEmailPhone(errors, { phone: data.contactPhone || '', email: data.contactEmail || '' });
+
+  if (data.startDate && data.endDate && data.endDate < data.startDate) {
+    errors.endDate = 'End date must be on or after start date.';
+  }
+
+  if (data.priceCents != null && data.priceCents <= 0) {
+    errors.priceCents = 'Price must be greater than zero.';
+  }
+
+  return { errors, data };
+}
+
+function contractView(record) {
+  const contract = crmStore.normalizeRecord('contracts', record);
+  return {
+    ...contract,
+    customerId: contract.customerId || null,
+    businessName: contract.businessName || '',
+    contactName: contract.contactName || '',
+    contactPhone: contract.contactPhone || '',
+    contactEmail: contract.contactEmail || '',
+    cleaningAddress: contract.cleaningAddress || '',
+    billingAddress: contract.billingAddress || '',
+    startDate: contract.startDate || null,
+    endDate: contract.endDate || null,
+    pricingModel: PRICING_MODELS.includes(contract.pricingModel) ? contract.pricingModel : 'per_visit',
+    priceCents: Number(contract.priceCents || 0),
+    billingFrequency: BILLING_FREQUENCIES.includes(contract.billingFrequency) ? contract.billingFrequency : 'weekly',
+    cleaningDays: Array.isArray(contract.cleaningDays) ? contract.cleaningDays : ['mon', 'tue', 'wed', 'thu', 'fri'],
+    preferredTime: contract.preferredTime || null,
+    estimatedDurationMinutes: contract.estimatedDurationMinutes == null ? null : Number(contract.estimatedDurationMinutes),
+    employeeCount: contract.employeeCount == null ? null : Number(contract.employeeCount),
+    instructions: contract.instructions || '',
+    lastGeneratedThrough: contract.lastGeneratedThrough || null,
+    statusHistory: Array.isArray(contract.statusHistory) ? contract.statusHistory : [],
+  };
+}
+
+function contractStatusUpdater(target) {
+  return (current) => {
+    if (current.status === target) return current;
+    const allowed = CONTRACT_TRANSITIONS[current.status] || [];
+    if (!allowed.includes(target)) {
+      throw codedError(409, `Cannot move a contract from ${current.status} to ${target}.`);
+    }
+    // Block status changes while a generation lock is held by another attempt
+    const lock = current.generationLock;
+    if (lock && !crmStore.isGenerationLockExpired(lock)) {
+      throw codedError(409, 'Generation in progress, retry later.');
+    }
+    const now = nowISO();
+    return {
+      ...current,
+      status: target,
+      statusHistory: [...(current.statusHistory || []), historyEntry(target)],
+      updatedAt: now,
+    };
+  };
+}
+
+function addDays(date, days) {
+  const result = new Date(date);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result;
+}
+
+function generateEligibleDates(contract, horizonDays = 30) {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const todayStr = today.toISOString().slice(0, 10);
+  const horizonEnd = new Date(today);
+  horizonEnd.setUTCDate(horizonEnd.getUTCDate() + horizonDays);
+  const horizonEndStr = horizonEnd.toISOString().slice(0, 10);
+
+  const cleaningDays = contract.cleaningDays || ['mon', 'tue', 'wed', 'thu', 'fri'];
+  const startDate = contract.startDate || todayStr;
+  const endContractDate = contract.endDate || horizonEndStr;
+
+  const dates = [];
+  let current = new Date(today);
+  while (true) {
+    const dateStr = current.toISOString().slice(0, 10);
+    if (dateStr > horizonEndStr) break;
+    if (dateStr < startDate) {
+      current = addDays(current, 1);
+      continue;
+    }
+    if (dateStr > endContractDate) break;
+
+    const dayCode = DAYS_OF_WEEK[current.getUTCDay()];
+    if (cleaningDays.includes(dayCode)) {
+      dates.push(dateStr);
+    }
+    current = addDays(current, 1);
+  }
+  return dates;
+}
+
+function isJobProtected(job) {
+  const protectedStatuses = ['completed', 'in_progress', 'confirmed', 'cancelled', 'no_show'];
+  if (protectedStatuses.includes(job.status)) return true;
+  if (job.assignedTo && String(job.assignedTo).trim() !== '') return true;
+  return false;
+}
+
+function buildContractJob(contract, dateStr) {
+  const isScheduled = Boolean(contract.preferredTime);
+  const status = isScheduled ? 'scheduled' : 'unscheduled';
+  const jobId = `contract_${contract.id}_${dateStr.replace(/-/g, '')}`;
+
+  return {
+    id: jobId,
+    createdAt: nowISO(),
+    updatedAt: nowISO(),
+    version: 1,
+    status,
+    statusHistory: [historyEntry(status)],
+    customerId: contract.customerId || null,
+    originContractId: contract.id,
+    generatedFromContract: true,
+    contractPricingModel: contract.pricingModel,
+    contractPriceCents: contract.priceCents,
+    service: 'Commercial Cleaning',
+    serviceAddress: contract.cleaningAddress,
+    scheduledDate: dateStr,
+    startTime: contract.preferredTime || null,
+    estimatedDurationMinutes: contract.estimatedDurationMinutes || null,
+    assignedTo: '',
+    instructions: contract.instructions || '',
+    notes: '',
+    internalNotes: '',
+    quotedAmount: contract.pricingModel === 'per_visit' ? contract.priceCents / 100 : 0,
+    depositAmount: 0,
+    finalPrice: null,
+    completionDate: null,
+    completedAt: null,
+    cancelledAt: null,
+  };
+}
+
+async function listContracts(req, res) {
+  try {
+    const records = await crmStore.readAll('contracts');
+    const search = req.query.search || '';
+    const status = req.query.status || '';
+    const customerId = req.query.customerId || '';
+
+    const filtered = records
+      .map(contractView)
+      .filter((c) => !status || c.status === status)
+      .filter((c) => !customerId || c.customerId === customerId)
+      .filter((c) => searchMatches(
+        [c.businessName, c.contactName, c.contactPhone, c.contactEmail, c.cleaningAddress, c.billingAddress, c.instructions],
+        search
+      ))
+      .sort(sortByUpdatedDesc);
+
+    return res.json({ ok: true, contracts: filtered, count: filtered.length });
+  } catch (err) {
+    return sendError(res, err, 'Unable to load contracts.');
+  }
+}
+
+async function createContract(req, res) {
+  try {
+    const body = req.body || {};
+    const { errors, data } = validateContract(body);
+    if (Object.keys(errors).length) return res.status(400).json({ ok: false, error: 'Validation failed.', errors });
+
+    if (data.customerId) {
+      const customer = await assertCustomerExists(errors, data.customerId);
+      if (Object.keys(errors).length) return res.status(400).json({ ok: false, error: 'Validation failed.', errors });
+    }
+
+    const idempotencyKey = getIdempotencyKey(req, body);
+    const now = nowISO();
+    const record = {
+      id: crmStore.newId(),
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+      status: 'draft',
+      statusHistory: [historyEntry('draft')],
+      ...data,
+      lastGeneratedThrough: null,
+      idempotencyKey,
+    };
+
+    const result = await crmStore.create('contracts', record, {
+      uniqueField: idempotencyKey ? 'idempotencyKey' : null,
+      uniqueValue: idempotencyKey,
+    });
+
+    return res.status(result.created ? 201 : 200).json({
+      ok: true,
+      contract: contractView(result.record),
+      deduplicated: !result.created,
+    });
+  } catch (err) {
+    return sendError(res, err, 'Unable to create contract.');
+  }
+}
+
+async function getContract(req, res) {
+  try {
+    const contract = await crmStore.getById('contracts', req.params.id);
+    if (!contract) return res.status(404).json({ ok: false, error: 'Contract not found.' });
+
+    const jobs = await crmStore.readAll('jobs');
+    const contractJobs = jobs
+      .filter((job) => job.originContractId === contract.id)
+      .map((job) => jobView(crmStore.normalizeRecord('jobs', job)));
+
+    return res.json({
+      ok: true,
+      contract: contractView(contract),
+      jobs: contractJobs,
+    });
+  } catch (err) {
+    return sendError(res, err, 'Unable to load contract.');
+  }
+}
+
+async function updateContract(req, res) {
+  let claim = null;
+  let ownerToken = null;
+  let fence = null;
+  let response = null;
+  let failure = null;
+
+  try {
+    const body = req.body || {};
+    const { errors, data } = validateContract(body, { partial: true });
+    if (Object.keys(errors).length) {
+      response = { status: 400, body: { ok: false, error: 'Validation failed.', errors } };
+    } else {
+      if (data.customerId) await assertCustomerExists(errors, data.customerId);
+      if (Object.keys(errors).length) {
+        response = { status: 400, body: { ok: false, error: 'Validation failed.', errors } };
+      } else {
+        const schedulingFieldsChanged = CONTRACT_SCHEDULING_FIELDS.some((field) => has(data, field));
+
+        // Acquire the generation lock BEFORE mutating the contract. The claim is the
+        // fencing token for this edit; it fails with 409 when a generation attempt
+        // currently owns the lock, so a scheduling edit can never interleave with a
+        // generation that is reading/creating jobs. Every contract status is allowed
+        // here so edits remain possible regardless of status.
+        claim = await crmStore.claimGenerationLock(req.params.id, {
+          allowedStatuses: CONTRACT_STATUSES,
+          ttlMs: GENERATION_LOCK_TTL_MS,
+        });
+        if (!claim.ok) {
+          response = claim.reason === 'not_found'
+            ? { status: 404, body: { ok: false, error: 'Contract not found.' } }
+            : { status: 409, body: { ok: false, error: 'Generation in progress, retry later.' } };
+        } else {
+          ownerToken = claim.ownerToken;
+          fence = claim.fence;
+
+          // Re-read the current contract after acquiring the lock so the write never
+          // bases itself on a pre-claim snapshot. The authoritative read happens again
+          // inside the updater below; this read catches a concurrent delete with a 404.
+          const current = await crmStore.getById('contracts', req.params.id);
+          if (!current) {
+            response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
+          } else {
+            const updated = await crmStore.update('contracts', req.params.id, (record) => {
+              // Fencing: only the current lock owner may write. If generation replaced
+              // or cleared our lock (e.g. after expiry), abort instead of overwriting
+              // a newer scheduling decision.
+              const lock = record.generationLock;
+              if (!lock || lock.ownerToken !== ownerToken || Number(lock.fence) !== Number(fence)) {
+                throw codedError(409, 'Generation in progress, retry later.');
+              }
+              const next = { ...record, ...data, updatedAt: nowISO() };
+
+              if (has(data, 'startDate') && data.startDate && has(data, 'endDate') && data.endDate && data.endDate < data.startDate) {
+                throw codedError(400, 'End date must be on or after start date.');
+              }
+              if (has(data, 'priceCents') && data.priceCents <= 0) {
+                throw codedError(400, 'Price must be greater than zero.');
+              }
+              return next;
+            });
+
+            if (!updated) {
+              response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
+            } else {
+              if (schedulingFieldsChanged) {
+                // Hold the lock through the scheduling sync so generation cannot create or
+                // cancel jobs between this contract write and the job reconciliation.
+                await syncContractJobs(updated.id, updated, ownerToken, fence);
+              }
+              response = { status: 200, body: { ok: true, contract: contractView(updated) } };
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    failure = err;
+  } finally {
+    // Release only the lock this request acquired, and only with its exact
+    // ownerToken/fence. releaseGenerationLock is ownership-checked, so a lock
+    // that generation already replaced is left untouched. The TTL is a safety
+    // net if release ever fails; it must never mask the original response. The
+    // response is sent only after this release completes, so a caller observing
+    // the result never sees a still-held lock from a finished request.
+    if (claim && claim.ok) {
+      try {
+        await crmStore.releaseGenerationLock(req.params.id, { ownerToken, fence });
+      } catch (releaseErr) {
+        console.error('[crm] failed to release contract generation lock:', releaseErr.message);
+      }
+    }
+  }
+
+  if (failure) return sendError(res, failure, 'Unable to update contract.');
+  if (response) return res.status(response.status).json(response.body);
+  return res.status(500).json({ ok: false, error: 'Unable to update contract.' });
+}
+
+async function assertContractGenerationOwnership(contractId, ownerToken, fence) {
+  const contracts = await crmStore.readAll('contracts');
+  const contract = contracts.find((record) => record && record.id === contractId);
+  const lock = contract && contract.generationLock;
+  if (!lock
+    || lock.ownerToken !== ownerToken
+    || Number(lock.fence) !== Number(fence)
+    || crmStore.isGenerationLockExpired(lock)) {
+    throw codedError(409, 'Generation in progress, retry later.');
+  }
+}
+
+function leaseRejectionError(reason) {
+  // Lease/ownership failures mean another owner took over (or the lease
+  // expired): the caller is stale and must stop writing immediately.
+  if (reason === 'ownership_mismatch' || reason === 'expired' || reason === 'invalid_lock'
+    || reason === 'invalid_status') {
+    return codedError(409, 'Generation in progress, retry later.');
+  }
+  if (reason === 'not_found') {
+    return codedError(404, 'Contract not found.');
+  }
+  // contract_mismatch / origin_mismatch / invalid_id / invalid_field are
+  // invariant violations of the deterministic-job contract, not races.
+  return codedError(500, 'Unable to reconcile contract jobs.');
+}
+
+async function syncContractJobs(contractId, contract, ownerToken, fence) {
+  // Reconciliation is fenced by the contract generation lease. A stale owner
+  // (or an expired lease) must not cancel or create jobs after another owner
+  // has taken over, so every phase re-checks ownership and every individual
+  // write goes through the lease-guarded storage APIs, which re-verify the
+  // lock (ownerToken + fence + expiry) atomically at insertion/update time.
+  await assertContractGenerationOwnership(contractId, ownerToken, fence);
+
+  const dates = generateEligibleDates(contract);
+  const dateSet = new Set(dates);
+
+  const jobs = await crmStore.readAll('jobs');
+  const contractJobs = jobs.filter((job) => job.originContractId === contractId);
+
+  await assertContractGenerationOwnership(contractId, ownerToken, fence);
+
+  // Cancellation phase: jobs whose dates fell out of the schedule are cancelled
+  // through cancelContractJobLease. Protected jobs (completed/in_progress/
+  // confirmed/no_show or assigned) are refused by storage with reason
+  // 'protected' and left untouched; already-cancelled jobs return
+  // cancelled:false idempotently.
+  for (const jobRecord of contractJobs) {
+    const job = crmStore.normalizeRecord('jobs', jobRecord);
+    const jobDate = job.scheduledDate;
+
+    if (isJobProtected(job)) continue;
+
+    if (jobDate && !dateSet.has(jobDate)) {
+      const result = await crmStore.cancelContractJobLease(job.id, {
+        contractId,
+        ownerToken,
+        fence,
+      });
+      if (result.ok) continue;
+      if (result.reason === 'not_found') continue; // already gone; idempotent
+      throw leaseRejectionError(result.reason);
+    }
+  }
+
+  await assertContractGenerationOwnership(contractId, ownerToken, fence);
+
+  // Creation phase: missing dates are created through createContractJobLease,
+  // which is idempotent for same-contract duplicates (created:false) and
+  // verifies ownership/expiry/version/status per write.
+  let expectedVersion = Number(contract.version);
+  let retriedVersion = false;
+  for (const dateStr of dates) {
+    const jobId = `contract_${contractId}_${dateStr.replace(/-/g, '')}`;
+    const existing = contractJobs.find((j) => j.id === jobId);
+    if (existing) continue;
+
+    const jobRecord = buildContractJob(contract, dateStr);
+    let result = await crmStore.createContractJobLease(jobRecord, {
+      contractId,
+      ownerToken,
+      fence,
+      expectedVersion,
+      allowedStatuses: CONTRACT_STATUSES,
+    });
+
+    if (!result.ok && result.reason === 'version_conflict' && !retriedVersion) {
+      // The contract version moved (e.g. a concurrent bookkeeping write under
+      // the same lease). Re-read once and retry with the fresh version; the
+      // lease ownership check inside storage still guards against takeover.
+      const current = await crmStore.getById('contracts', contractId);
+      if (!current) throw codedError(404, 'Contract not found.');
+      const lock = current.generationLock;
+      if (!lock || lock.ownerToken !== ownerToken || Number(lock.fence) !== Number(fence)
+        || crmStore.isGenerationLockExpired(lock)) {
+        throw codedError(409, 'Generation in progress, retry later.');
+      }
+      expectedVersion = Number(current.version);
+      retriedVersion = true;
+      result = await crmStore.createContractJobLease(jobRecord, {
+        contractId,
+        ownerToken,
+        fence,
+        expectedVersion,
+        allowedStatuses: CONTRACT_STATUSES,
+      });
+    }
+
+    if (result.ok) continue; // created or idempotent duplicate
+    throw leaseRejectionError(result.reason);
+  }
+}
+
+async function updateContractStatus(req, res) {
+  try {
+    const body = req.body || {};
+    const target = String(body.status || '').trim();
+    if (!CONTRACT_STATUSES.includes(target)) {
+      return res.status(400).json({ ok: false, error: 'Invalid contract status.' });
+    }
+
+    const updated = await crmStore.update('contracts', req.params.id, contractStatusUpdater(target));
+    if (!updated) return res.status(404).json({ ok: false, error: 'Contract not found.' });
+
+    return res.json({ ok: true, contract: contractView(updated) });
+  } catch (err) {
+    return sendError(res, err, 'Unable to update contract status.');
+  }
+}
+
+async function generateJobs(req, res) {
+  let claimResult = null;
+  let ownerToken = null;
+  let fence = null;
+  let contractId = null;
+  let generationError = null;
+  let response = null;
+
+  try {
+    const contract = await crmStore.getById('contracts', req.params.id);
+    if (!contract) {
+      response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
+    } else {
+      contractId = contract.id;
+
+      // Claim the generation lock via the storage layer. Default policy is active-only;
+      // the claim atomically verifies version/status/expiry and returns ownerToken + fence.
+      claimResult = await crmStore.claimGenerationLock(contractId, {
+        allowedStatuses: ['active'],
+        ttlMs: GENERATION_LOCK_TTL_MS,
+      });
+      if (!claimResult.ok) {
+        if (claimResult.reason === 'not_found') {
+          response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
+        } else if (claimResult.reason === 'invalid_status') {
+          response = { status: 409, body: { ok: false, error: 'Only active contracts can generate jobs.' } };
+        } else {
+          response = { status: 409, body: { ok: false, error: 'Generation in progress, retry later.' } };
+        }
+      } else {
+        ownerToken = claimResult.ownerToken;
+        fence = claimResult.fence;
+        const claimed = claimResult.contract;
+
+        const dates = generateEligibleDates(claimed);
+
+        // Read existing jobs once to deduplicate before batch creation
+        const existingJobs = await crmStore.readAll('jobs');
+        const existingJobIds = new Set(existingJobs.filter((j) => j.originContractId === contractId).map((j) => j.id));
+
+        const jobRecords = [];
+        const skippedIds = [];
+        for (const dateStr of dates) {
+          const jobId = `contract_${contractId}_${dateStr.replace(/-/g, '')}`;
+          if (existingJobIds.has(jobId)) {
+            skippedIds.push(jobId);
+          } else {
+            jobRecords.push(buildContractJob(claimed, dateStr));
+          }
+        }
+
+        // Batch-create with insertion-time fencing validation on every job.
+        // Each insertion atomically verifies: contract active, version matches fence,
+        // lock held by this attempt, lock not expired, and job ID unique.
+        const result = jobRecords.length > 0
+          ? await crmStore.createMany('jobs', jobRecords, {
+              uniqueField: 'id',
+              generationContext: {
+                contractId: contractId,
+                contractKey: crmStore.COLLECTIONS.contracts.key,
+                ownerToken,
+                fence,
+              },
+            })
+          : { created: [], skipped: [] };
+
+        const lastGeneratedThrough = dates.length > 0 ? dates[dates.length - 1] : null;
+        const updatedContract = await crmStore.update('contracts', contractId, (current) => {
+          // Fence the bookkeeping write with the same lease that guarded job creation.
+          // If the lease was replaced (e.g. after expiry) this attempt is stale and
+          // must not overwrite lastGeneratedThrough or bump the version over the
+          // replacement owner's write. The release in finally is ownership-checked
+          // and will leave the replacement lock intact.
+          const lock = current.generationLock;
+          if (!lock || lock.ownerToken !== ownerToken || Number(lock.fence) !== Number(fence)) {
+            throw codedError(409, 'Generation in progress, retry later.');
+          }
+          return {
+            ...current,
+            lastGeneratedThrough,
+            updatedAt: nowISO(),
+            version: current.version + 1,
+          };
+        });
+
+        if (!updatedContract) {
+          response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
+        } else {
+          response = {
+            status: 200,
+            body: {
+              ok: true,
+              contract: contractView(updatedContract),
+              generated: result.created.map((j) => jobView(crmStore.normalizeRecord('jobs', j))),
+              skipped: skippedIds.length + (result.skipped || []).length,
+              totalEligible: dates.length,
+            },
+          };
+        }
+      }
+    }
+  } catch (err) {
+    generationError = err;
+  } finally {
+    // Release the lock only when this attempt successfully claimed it, using the
+    // exact ownerToken and fence from the claim. If claim failed, never release.
+    // The release completes before the response is sent, so a caller observing a
+    // 200 response sees a contract whose lock has already been released.
+    if (claimResult && claimResult.ok) {
+      try {
+        await crmStore.releaseGenerationLock(contractId, { ownerToken, fence });
+      } catch (releaseErr) {
+        // Preserve the original generation error; only record a release failure
+        // when there is no generation error to report. Do not silently hide a
+        // lock-ownership failure when generation itself succeeded.
+        if (!generationError) generationError = releaseErr;
+      }
+    }
+  }
+
+  if (generationError) {
+    return sendError(res, generationError, 'Unable to generate jobs.');
+  }
+  return res.status(response.status).json(response.body);
+}
+
 module.exports = {
   createCustomer,
   createJob,
   createLead,
   createPayment,
   createQuote,
+  createContract,
   createWebsiteLead,
   convertLeadToQuote,
   convertQuoteToJob,
   convertSubmissionToLead,
+  generateJobs,
   getCalendar,
+  getContract,
   getCustomer,
   getJob,
   getLead,
   getOverview,
   getPayment,
   getQuote,
+  listContracts,
   listCustomers,
   listJobs,
   listLeads,
   listPayments,
   listQuotes,
   rescheduleJob,
+  updateContract,
+  updateContractStatus,
   updateCustomer,
   updateJob,
   updateJobStatus,

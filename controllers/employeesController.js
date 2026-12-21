@@ -86,6 +86,9 @@ function validateEmployee(body, { partial = false } = {}) {
       return;
     }
     const value = raw.trim();
+    if (partial && !value) {
+      return;
+    }
     if (required && !value) {
       errors[key] = `${key} is required.`;
       return;
