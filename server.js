@@ -86,6 +86,10 @@ app.get('/services', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'services.html'));
 });
 
+app.get('/employee', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'employee.html'));
+});
+
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) {
     return next();

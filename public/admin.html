@@ -152,6 +152,7 @@
           <button type="button" class="btn section-btn" id="nav-customers" data-section="customers" aria-pressed="false">Customers</button>
           <button type="button" class="btn section-btn" id="nav-calendar" data-section="calendar" aria-pressed="false">Calendar</button>
           <button type="button" class="btn section-btn" id="nav-payments" data-section="payments" aria-pressed="false">Payments</button>
+          <button type="button" class="btn section-btn" id="nav-employees" data-section="employees" aria-pressed="false">Employees</button>
           <button type="button" class="btn section-btn" id="nav-contracts" data-section="contracts" aria-pressed="false">Contracts</button>
         </div>
 
@@ -299,6 +300,24 @@
           </div>
         </section>
 
+        <section id="section-employees" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Employees</h2><p>Manage employee accounts, send invitation links, and control account status.</p></div>
+              <button type="button" class="btn primary" id="create-employee">New employee</button>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="employee-search">Search</label><input id="employee-search" type="search" placeholder="Name, email, phone…" /></div>
+              <div class="field"><label for="employee-status-filter">Status</label><select id="employee-status-filter"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+              <button type="button" class="btn" id="employee-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Employee</th><th>Email</th><th>Phone</th><th>Days</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="employees-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
         <section id="section-contracts" class="crm-section" hidden>
           <div class="panel">
             <div class="panel-head">
@@ -363,6 +382,17 @@
       </div>
     </div>
 
+    <div id="assignment-modal" class="modal-overlay" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="assignment-title">
+        <div class="modal-head">
+          <h2 id="assignment-title">Assignments</h2>
+          <button type="button" class="btn ghost" id="assignment-close">Close</button>
+        </div>
+        <div id="assignment-body"></div>
+        <div id="assignment-footer" class="form-actions" style="justify-content:flex-end;"></div>
+      </div>
+    </div>
+
     <datalist id="service-options">
       <option value="Residential Cleaning"></option>
       <option value="Commercial Cleaning"></option>
@@ -386,6 +416,7 @@
         calendarJobs: [],
         filteredLeads: [],
         contracts: [],
+        employees: [],
       };
       let formContext = null;
       let detailContext = null;
@@ -510,6 +541,7 @@
         document.querySelectorAll('.crm-section').forEach((el) => { el.hidden = el.id !== `section-${section}`; });
         document.querySelectorAll('.section-btn').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.section === section)));
         if (section === 'calendar') renderCalendar();
+        if (section === 'employees') renderEmployees();
       }
 
       async function loadAll(options = {}) {
@@ -536,6 +568,11 @@
         state.jobs = jobs.jobs || [];
         state.payments = payments.payments || [];
         state.contracts = contracts.contracts || [];
+        state.employees = [];
+        try {
+          const employeesData = await fetchJson('/api/crm/employees');
+          state.employees = employeesData.employees || [];
+        } catch {}
         renderOverview();
         renderCustomers();
         renderLeads();
@@ -543,6 +580,7 @@
         renderJobs();
         renderPayments();
         renderContracts();
+        renderEmployees();
         if (state.section === 'calendar') renderCalendar();
         if (!options.silent) hideMessage();
       }
@@ -663,7 +701,7 @@
           <td>${job.finalPrice == null ? '—' : money(job.finalPrice)}<small>quoted ${money(job.quotedAmount)}</small></td>
           <td>${money(job.amountPaid)}<small>outstanding ${money(job.outstandingBalance)} · ${escapeHtml(statusLabel(job.paymentStatus))}</small></td>
           <td>${badge(job.status)}</td>
-          <td><div class="row-actions"><button type="button" class="btn small" data-job-view="${escapeHtml(job.id)}">View</button><button type="button" class="btn small" data-job-edit="${escapeHtml(job.id)}">Edit</button></div></td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-job-view="${escapeHtml(job.id)}">View</button><button type="button" class="btn small" data-job-edit="${escapeHtml(job.id)}">Edit</button><button type="button" class="btn small primary" data-job-assign="${escapeHtml(job.id)}">Assign</button></div></td>
         </tr>`).join('') : '<tr><td colspan="8" class="empty">No jobs found.</td></tr>';
       }
 
@@ -698,6 +736,37 @@
           <td><span id="contract-job-count-${escapeHtml(c.id)}">—</span></td>
           <td><div class="row-actions"><button type="button" class="btn small" data-contract-view="${escapeHtml(c.id)}">View</button><button type="button" class="btn small" data-contract-edit="${escapeHtml(c.id)}">Edit</button></div></td>
         </tr>`).join('') : '<tr><td colspan="9" class="empty">No contracts found.</td></tr>';
+      }
+
+      function filteredEmployees() {
+        const q = $('employee-search') ? $('employee-search').value.trim().toLowerCase() : '';
+        const status = $('employee-status-filter') ? $('employee-status-filter').value : '';
+        return state.employees.filter((e) => (!status || e.status === status)).filter((e) => !q || [e.firstName, e.lastName, e.email, e.phone].some((v) => String(v || '').toLowerCase().includes(q)));
+      }
+      function renderEmployees() {
+        const rows = filteredEmployees();
+        $('employees-body').innerHTML = rows.length ? rows.map((e) => {
+          const hasPassword = !!e.passwordHash;
+          return `<tr>
+            <td><strong>${escapeHtml(e.firstName)} ${escapeHtml(e.lastName)}</strong><small>${escapeHtml(e.email)}</small></td>
+            <td>${escapeHtml(e.email)}</td>
+            <td>${escapeHtml(e.phone || '—')}</td>
+            <td>${formatDays(e.availableDays)}</td>
+            <td>${badge(e.status)}</td>
+            <td><div class="row-actions">
+              <button type="button" class="btn small" data-employee-view="${escapeHtml(e.id)}">View</button>
+              <button type="button" class="btn small" data-employee-edit="${escapeHtml(e.id)}">Edit</button>
+              ${hasPassword
+                ? `<button type="button" class="btn small" data-employee-reset="${escapeHtml(e.id)}">Reset password</button>`
+                : `<button type="button" class="btn small success" data-employee-invite="${escapeHtml(e.id)}">Invite</button>`
+              }
+              ${e.status === 'active'
+                ? `<button type="button" class="btn small danger" data-employee-status="${escapeHtml(e.id)}" data-status="inactive">Deactivate</button>`
+                : `<button type="button" class="btn small success" data-employee-status="${escapeHtml(e.id)}" data-status="active">Activate</button>`
+              }
+            </div></td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="6" class="empty">No employees found.</td></tr>';
       }
 
       function calendarRange() {
@@ -1320,6 +1389,80 @@
         });
       }
 
+      function employeeFormValues(employee = {}) {
+        const days = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+        return fieldHtml('firstName', 'First name', { value: employee.firstName || '', required: true })
+          + fieldHtml('lastName', 'Last name', { value: employee.lastName || '' })
+          + fieldHtml('email', 'Email', { value: employee.email || '', type: 'email', required: true })
+          + fieldHtml('phone', 'Phone', { value: employee.phone || '', type: 'tel' })
+          + fieldHtml('password', 'Password (8+ chars, optional on create)', { value: '', type: 'password' })
+          + fieldHtml('availableDays', 'Available days', { type: 'select', value: Array.isArray(employee.availableDays) ? employee.availableDays : [], multiple: true, options: days.map(([k, v]) => [k, v]) })
+          + fieldHtml('status', 'Status', { type: 'select', value: employee.status || 'active', options: [['active', 'Active'], ['inactive', 'Inactive']] });
+      }
+      function openEmployeeForm({ employee = null } = {}) {
+        openEntityForm({
+          title: employee ? 'Edit employee' : 'New employee',
+          submitLabel: employee ? 'Save changes' : 'Create employee',
+          bodyHtml: employeeFormValues(employee || {}),
+          context: { employee },
+          onSubmit: async () => {
+            const payload = {
+              firstName: getField('firstName'),
+              lastName: getField('lastName'),
+              email: getField('email'),
+              phone: getField('phone'),
+              availableDays: document.getElementById('field-availableDays') ? Array.from(document.getElementById('field-availableDays').selectedOptions).map((o) => o.value) : [],
+              status: getField('status'),
+            };
+            const password = document.getElementById('field-password').value;
+            if (password) payload.password = password;
+            let result;
+            if (employee) {
+              result = await fetchJson(`/api/crm/employees/${encodeURIComponent(employee.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            } else {
+              result = await fetchJson('/api/crm/employees', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            return { message: 'Employee saved.' };
+          },
+        });
+      }
+      async function copyInviteLink(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          showMessage('Invitation link copied to clipboard.', 'success');
+        } catch {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.style.position = 'absolute';
+          textarea.style.position = 'fixed';
+          textarea.style.top = '-9999px';
+          document.body.appendChild(textarea);
+          textarea.select();
+          try { document.execCommand('copy'); showMessage('Invitation link copied to clipboard.', 'success'); } catch { showMessage('Could not copy link. Copy it manually.', 'warning'); }
+          document.body.removeChild(textarea);
+        }
+      }
+      async function generateInvite(employeeId, isReset) {
+        const endpoint = isReset ? 'password-reset' : 'invite';
+        const result = await fetchJson(`/api/crm/employees/${encodeURIComponent(employeeId)}/${endpoint}`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({}) });
+        const link = result.inviteUrl;
+        if (!link) throw new Error(result.error || 'Unable to generate invitation link.');
+        await copyInviteLink(link);
+        await loadAll({ silent: true });
+        return result;
+      }
+      async function toggleEmployeeStatus(employeeId, status) {
+        await fetchJson(`/api/crm/employees/${encodeURIComponent(employeeId)}/status`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ status }) });
+        await loadAll({ silent: true });
+        showMessage(`Employee ${status === 'active' ? 'activated' : 'deactivated'}.`, 'success');
+      }
+
       function openRescheduleForm(job) {
         openEntityForm({
           title: 'Reschedule job',
@@ -1489,6 +1632,9 @@
         await loadAll({ silent: true });
         showMessage(`Generated jobs for ${activeContracts.length} active contract(s), ${generated} new job(s).`, 'success');
       });
+      $('create-employee').addEventListener('click', () => openEmployeeForm());
+      $('employee-filter-apply').addEventListener('click', renderEmployees);
+      ['employee-search', 'employee-status-filter'].forEach((id) => $(id).addEventListener('input', renderEmployees));
       $('export-leads').addEventListener('click', exportLeadsCsv);
 
       document.querySelectorAll('.cal-mode').forEach((btn) => btn.addEventListener('click', () => { state.calendarMode = btn.dataset.mode; renderCalendar(); }));
@@ -1601,6 +1747,14 @@
             if (job) openJobForm({ job });
             return;
           }
+          if (target.dataset.jobAssign) { await openJobAssignments(target.dataset.jobAssign); return; }
+          if (target.dataset.assignCancel) { await handleAssignCancel(target.dataset.assignCancel); return; }
+          if (target.dataset.assignSubmit) { await handleAssignSubmit(); return; }
+          if (target.dataset.assignHide) {
+            const section = document.getElementById('assign-employee-section');
+            if (section) section.hidden = true;
+            return;
+          }
           if (target.dataset.paymentView) { await openPaymentDetails(target.dataset.paymentView); return; }
           if (target.dataset.paymentEdit) {
             const payment = state.payments.find((item) => item.id === target.dataset.paymentEdit);
@@ -1611,6 +1765,36 @@
           if (target.dataset.contractEdit) {
             const contract = state.contracts.find((item) => item.id === target.dataset.contractEdit);
             if (contract) openContractForm({ contract });
+            return;
+          }
+          if (target.dataset.employeeView) {
+            const e = state.employees.find((item) => item.id === target.dataset.employeeView);
+            if (e) openEmployeeForm({ employee: e });
+            return;
+          }
+          if (target.dataset.employeeEdit) {
+            const e = state.employees.find((item) => item.id === target.dataset.employeeEdit);
+            if (e) openEmployeeForm({ employee: e });
+            return;
+          }
+          if (target.dataset.employeeInvite) {
+            try {
+              await generateInvite(target.dataset.employeeInvite, false);
+              showMessage('Invitation link generated and copied to clipboard.', 'success');
+            } catch (error) { showMessage(error.message || 'Unable to generate invitation.', 'error'); }
+            return;
+          }
+          if (target.dataset.employeeReset) {
+            try {
+              await generateInvite(target.dataset.employeeReset, true);
+              showMessage('Password-reset link generated and copied to clipboard.', 'success');
+            } catch (error) { showMessage(error.message || 'Unable to generate reset link.', 'error'); }
+            return;
+          }
+          if (target.dataset.employeeStatus) {
+            try {
+              await toggleEmployeeStatus(target.dataset.employeeStatus, target.dataset.status);
+            } catch (error) { showMessage(error.message || 'Unable to update status.', 'error'); }
             return;
           }
           if (target.dataset.detailAction) { await handleDetailAction(target.dataset.detailAction); return; }
@@ -1752,6 +1936,147 @@
       });
 
       checkSession();
+
+      // ===== Phase C2 Step 4: Assignment UI =====
+
+      let assignmentJobId = null;
+
+      async function openJobAssignments(jobId) {
+        const job = state.jobs.find((j) => j.id === jobId);
+        if (!job) return;
+        assignmentJobId = jobId;
+        $('assignment-title').textContent = `Assignments — ${escapeHtml(job.service)}`;
+        $('assignment-body').innerHTML = '<p class="muted">Loading assignments…</p>';
+        $('assignment-footer').innerHTML = '';
+        openModal('assignment-modal');
+        try {
+          const data = await fetchJson(`/api/crm/jobs/${encodeURIComponent(jobId)}/assignments`);
+          renderAssignments(data.assignments || []);
+        } catch (error) {
+          $('assignment-body').innerHTML = `<p class="message error">${escapeHtml(error.message || 'Unable to load assignments.')}</p>`;
+        }
+      }
+
+      function renderAssignments(assignments) {
+        const activeEmployees = new Map();
+        state.employees
+          .filter((e) => e.status === 'active')
+          .forEach((e) => activeEmployees.set(e.id, e));
+
+        const pendingCount = assignments.filter((a) => a.status === 'pending').length;
+        const acceptedCount = assignments.filter((a) => a.status === 'accepted').length;
+        const rejectedCount = assignments.filter((a) => a.status === 'rejected').length;
+        const cancelledCount = assignments.filter((a) => a.status === 'cancelled').length;
+
+        const summaryParts = [];
+        if (pendingCount) summaryParts.push(`${pendingCount} pending`);
+        if (acceptedCount) summaryParts.push(`${acceptedCount} accepted`);
+        if (rejectedCount) summaryParts.push(`${rejectedCount} rejected`);
+        if (cancelledCount) summaryParts.push(`${cancelledCount} cancelled`);
+
+        let html = `<p><strong>Summary:</strong> ${summaryParts.length ? summaryParts.join(', ') : 'No employees assigned.'}</p>`;
+
+        if (assignments.length) {
+          html += `<table><thead><tr><th>Employee</th><th>Status</th><th>Assigned</th><th>Responded</th><th>Response note</th><th>Actions</th></tr></thead><tbody>`;
+          html += assignments.map((a) => {
+            const emp = a.employee || activeEmployees.get(a.employeeId);
+            const empName = emp
+              ? (emp.name || `${emp.firstName || ''} ${emp.lastName || ''}`.trim() || 'Unknown employee')
+              : 'Unknown employee';
+            const empEmail = emp ? (emp.email || '') : '';
+            const canCancel = a.status === 'pending' || a.status === 'accepted';
+            return `<tr>
+              <td><strong>${escapeHtml(empName)}</strong><small>${escapeHtml(empEmail)}</small></td>
+              <td>${badge(a.status)}</td>
+              <td>${escapeHtml(formatDateTime(a.assignedAt))}</td>
+              <td>${escapeHtml(formatDateTime(a.respondedAt))}</td>
+              <td>${escapeHtml(a.responseNote || '—')}</td>
+              <td><div class="row-actions">${canCancel ? `<button type="button" class="btn small danger" data-assign-cancel="${a.id}">Cancel</button>` : '<span class="muted">—</span>'}</div></td>
+            </tr>`;
+          }).join('');
+          html += `</tbody></table>`;
+        } else {
+          html += '<p class="empty">No assignments for this job.</p>';
+        }
+
+        const assignedEmployeeIds = new Set(assignments.filter((a) => a.status === 'pending' || a.status === 'accepted').map((a) => a.employeeId));
+        const availableEmployees = state.employees.filter((e) => e.status === 'active' && !assignedEmployeeIds.has(e.id));
+
+        if (availableEmployees.length) {
+          html += `
+            <div id="assign-employee-section" style="margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--line);">
+              <h3 style="color:var(--primary-dark); margin:0 0 .75rem;">Assign employees</h3>
+              <p class="muted">Select active employees to assign. Employees already assigned (pending or accepted) are not shown.</p>
+              <div class="form-grid" id="assign-employee-list">
+                ${availableEmployees.map((e) => `
+                  <label style="display:flex; align-items:center; gap:.5rem; padding:.4rem .6rem; border:1px solid var(--line); border-radius:10px; background:#fff; cursor:pointer;">
+                    <input type="checkbox" name="assignEmployee" value="${e.id}" />
+                    <span style="flex:1;">${escapeHtml(e.name || `${e.firstName} ${e.lastName}`)}</span>
+                    <small style="color:var(--muted);">${escapeHtml(e.email || '')}</small>
+                  </label>
+                `).join('')}
+              </div>
+              <div id="assign-status" class="form-status" style="margin-top:.5rem; min-height:1.4rem;"></div>
+              <div style="margin-top:.75rem; display:flex; gap:.6rem;">
+                <button type="button" class="btn small primary" data-assign-submit>Assign selected</button>
+                <button type="button" class="btn small ghost" data-assign-hide>Hide</button>
+              </div>
+            </div>
+          `;
+        }
+
+        $('assignment-body').innerHTML = html;
+        $('assignment-footer').innerHTML = `<button type="button" class="btn ghost" id="assignment-done">Done</button>`;
+        $('assignment-done').addEventListener('click', () => closeModal('assignment-modal'));
+      }
+
+      async function handleAssignCancel(assignmentId) {
+        openConfirm('Cancel this assignment?', async () => {
+          try {
+            await fetchJson(`/api/crm/assignments/${encodeURIComponent(assignmentId)}/cancel`, {
+              method: 'POST', headers: jsonHeaders(),
+            });
+            closeConfirm();
+            showMessage('Assignment cancelled.', 'success');
+            await openJobAssignments(assignmentJobId);
+          } catch (error) {
+            showMessage(error.message || 'Unable to cancel assignment.', 'error');
+          }
+        });
+      }
+
+      async function handleAssignSubmit() {
+        const checkboxes = document.querySelectorAll('input[name="assignEmployee"]:checked');
+        const employeeIds = Array.from(checkboxes).map((cb) => cb.value);
+        if (employeeIds.length === 0) {
+          const statusEl = $('assign-status');
+          if (statusEl) statusEl.textContent = 'Select at least one employee.';
+          return;
+        }
+        const submitBtn = document.querySelector('[data-assign-submit]');
+        const hideBtn = document.querySelector('[data-assign-hide]');
+        const statusEl = $('assign-status');
+        if (submitBtn) submitBtn.disabled = true;
+        if (hideBtn) hideBtn.disabled = true;
+        if (statusEl) statusEl.textContent = '';
+        try {
+          await fetchJson(`/api/crm/jobs/${encodeURIComponent(assignmentJobId)}/assign`, {
+            method: 'POST', headers: jsonHeaders(),
+            body: JSON.stringify({ employeeIds }),
+          });
+          closeModal('assignment-modal');
+          await loadAll({ silent: true });
+          showMessage('Employees assigned.', 'success');
+        } catch (error) {
+          if (submitBtn) submitBtn.disabled = false;
+          if (hideBtn) hideBtn.disabled = false;
+          if (statusEl) statusEl.textContent = error.message || 'Unable to assign employees.';
+          if (error.data && error.data.errors && error.data.errors.employeeIds) {
+            if (statusEl) statusEl.textContent = error.data.errors.employeeIds;
+          }
+        }
+      }
+
       setInterval(() => {
         if (!$('app').hidden && $('entity-modal').hidden && $('details-modal').hidden) {
           loadAll({ silent: true }).catch(() => {});

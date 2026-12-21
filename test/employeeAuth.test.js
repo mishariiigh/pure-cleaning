@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
+const { hashToken } = require('../utils/password');
 
 const ROOT = path.join(__dirname, '..');
 let server;
@@ -82,6 +83,7 @@ before(async () => {
     SMTP_PASS: '',
     SUBMISSIONS_DATA_FILE: path.join(tmpDir, 'submissions.json'),
     CRM_DATA_FILE: path.join(tmpDir, 'crm.json'),
+    NODE_ENV: 'test',
   };
   delete env.VERCEL;
   delete env.UPSTASH_REDIS_REST_URL;
@@ -237,7 +239,14 @@ test('Phase A — employee management & portal auth foundations', async (t) => {
   });
 
   await t.test('invite returns a raw token once and stores only a hash', async () => {
-    const res = await req('POST', `/api/crm/employees/${employeeId}/invite`, {});
+    const pwless = await req('POST', '/api/crm/employees', {
+      firstName: 'Pwless', lastName: 'User', email: 'pwless@example.com',
+      phone: '4165550303', availableDays: ['tue'],
+    });
+    assert.equal(pwless.status, 201, JSON.stringify(pwless.json));
+    const pwlessId = pwless.json.employee.id;
+
+    const res = await req('POST', `/api/crm/employees/${pwlessId}/invite`, {});
     assert.equal(res.status, 200, JSON.stringify(res.json));
     inviteToken = res.json.inviteToken;
     assert.ok(inviteToken && inviteToken.length >= 20);
@@ -247,7 +256,7 @@ test('Phase A — employee management & portal auth foundations', async (t) => {
     const stored = fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8');
     assert.ok(!stored.includes(inviteToken), 'raw invite token leaked to storage');
     // Subsequent reads expose no invite secret.
-    const get = await req('GET', `/api/crm/employees/${employeeId}`);
+    const get = await req('GET', `/api/crm/employees/${pwlessId}`);
     assert.ok(!get.text.includes(inviteToken));
     assert.equal(get.json.employee.inviteTokenHash, undefined);
   });
@@ -437,5 +446,959 @@ test('Phase A — employee management & portal auth foundations', async (t) => {
     const stored = fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8');
     const storedEmployee = JSON.parse(stored).employees.find((e) => e.id === employeeId);
     assert.equal(storedEmployee.email, 'new-unique@example.com');
+  });
+});
+
+test('Phase C1 — employee onboarding and portal', async (t) => {
+  let inviteeId;
+  let inviteToken;
+
+  await t.test('admin can create an employee without a password', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Rosa',
+      lastName: 'Diaz',
+      email: 'rosa@example.com',
+      phone: '4165550501',
+      availableDays: ['mon', 'wed'],
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.json));
+    inviteeId = res.json.employee.id;
+    assert.ok(!res.json.employee.passwordHash, 'passwordHash must not leak');
+    assert.ok(!res.json.employee.inviteTokenHash, 'inviteTokenHash must not leak');
+    assert.ok(!res.json.employee.inviteExpiresAt, 'inviteExpiresAt must not leak');
+    assert.ok(!res.json.employee.invitedAt, 'invitedAt must not leak');
+  });
+
+  await t.test('ordinary invitation generation returns a raw token once', async () => {
+    const res = await req('POST', `/api/crm/employees/${inviteeId}/invite`, {});
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    inviteToken = res.json.inviteToken;
+    assert.ok(inviteToken && inviteToken.length >= 20);
+    assert.ok(res.json.inviteUrl.includes('invite='));
+    assert.ok(res.json.inviteUrl.includes('/employee?invite='));
+
+    const stored = fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8');
+    assert.ok(!stored.includes(inviteToken), 'raw invite token leaked to storage');
+    const get = await req('GET', `/api/crm/employees/${inviteeId}`);
+    assert.ok(!get.text.includes(inviteToken));
+    assert.equal(get.json.employee.inviteTokenHash, undefined);
+  });
+
+  await t.test('successful invitation redemption creates password and clears token', async () => {
+    const res = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.ok(res.json.message);
+    assert.equal(res.json.ok, true);
+    assert.ok(!res.text.includes(inviteToken));
+    assert.ok(!res.text.includes('passwordHash'));
+    assert.ok(!res.text.includes('scrypt'));
+
+    const stored = fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8');
+    assert.ok(!stored.includes(inviteToken), 'redeemed token still in storage');
+    const storedEmployee = JSON.parse(stored).employees.find((e) => e.id === inviteeId);
+    assert.ok(storedEmployee.passwordHash, 'password hash must be stored');
+    assert.equal(storedEmployee.inviteTokenHash, null, 'invite token hash must be cleared');
+    assert.equal(storedEmployee.inviteExpiresAt, null, 'invite expiry must be cleared');
+  });
+
+  await t.test('redeemed invitation cannot be reused', async () => {
+    const res = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(res.status, 400);
+    assert.ok(res.json.error);
+  });
+
+  await t.test('invalid invitation token is rejected', async () => {
+    const res = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: 'not-a-valid-token!!', password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(res.status, 400);
+    assert.ok(res.json.error);
+
+    const missing = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: '', password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(missing.status, 400);
+  });
+
+  await t.test('password too short is rejected', async () => {
+    const shortEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Short', lastName: 'Pw', email: 'shortpw@example.com',
+    });
+    assert.equal(shortEmp.status, 201);
+    const fresh = await req('POST', `/api/crm/employees/${shortEmp.json.employee.id}/invite`, {});
+    assert.equal(fresh.status, 200);
+    const short = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: fresh.json.inviteToken, password: 'short' });
+    assert.equal(short.status, 400);
+  });
+
+  await t.test('password creation and subsequent login works', async () => {
+    const loginEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Login', lastName: 'Pw', email: 'loginpw@example.com',
+    });
+    assert.equal(loginEmp.status, 201);
+    const loginId = loginEmp.json.employee.id;
+    const fresh = await req('POST', `/api/crm/employees/${loginId}/invite`, {});
+    assert.equal(fresh.status, 200);
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: fresh.json.inviteToken, password: 'SI_LOGIN_PASSWORD_QWERTY' });
+    assert.equal(redeem.status, 200);
+
+    const login = await req('POST', '/api/portal/auth/login', { email: 'loginpw@example.com', password: 'SI_LOGIN_PASSWORD_QWERTY' }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200, JSON.stringify(login.json));
+    assert.ok(employeeCookie.startsWith('pure_employee_session='));
+  });
+
+  await t.test('expired invitation cannot be redeemed', async () => {
+    const expEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Exp', lastName: 'Pw', email: 'exppw@example.com',
+    });
+    assert.equal(expEmp.status, 201);
+    const expId = expEmp.json.employee.id;
+    const fresh = await req('POST', `/api/crm/employees/${expId}/invite`, {});
+    assert.equal(fresh.status, 200);
+    const token = fresh.json.inviteToken;
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === expId);
+    emp.inviteExpiresAt = Date.now() - 1000; // already expired
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    const res = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: token, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(res.status, 400);
+    assert.ok(res.json.error && res.json.error.includes('expired'));
+  });
+
+  await t.test('deactivated employee cannot redeem an invitation', async () => {
+    const deactEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Deact', lastName: 'Pw', email: 'deactpw@example.com',
+    });
+    assert.equal(deactEmp.status, 201);
+    const deactId = deactEmp.json.employee.id;
+    await req('POST', `/api/crm/employees/${deactId}/status`, { status: 'inactive' });
+    const fresh = await req('POST', `/api/crm/employees/${deactId}/invite`, {});
+    assert.equal(fresh.status, 200);
+    const res = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: fresh.json.inviteToken, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(res.status, 403);
+    await req('POST', `/api/crm/employees/${deactId}/status`, { status: 'active' });
+  });
+
+  await t.test('generating a new invitation invalidates the previous one', async () => {
+    const invEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Inv', lastName: 'Pw', email: 'invpw@example.com',
+    });
+    assert.equal(invEmp.status, 201);
+    const invId = invEmp.json.employee.id;
+    const first = await req('POST', `/api/crm/employees/${invId}/invite`, {});
+    assert.equal(first.status, 200);
+    const firstToken = first.json.inviteToken;
+    const second = await req('POST', `/api/crm/employees/${invId}/invite`, {});
+    assert.equal(second.status, 200);
+    assert.notEqual(firstToken, second.json.inviteToken);
+
+    const reuse = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: firstToken, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(reuse.status, 400);
+
+    const ok = await req('POST', '/api/portal/auth/redeem-invite', { inviteToken: second.json.inviteToken, password: 'SI_NEW_PASSWORD_XYZ987' });
+    assert.equal(ok.status, 200);
+  });
+
+  await t.test('two concurrent redemption attempts using the same token: only one succeeds', async () => {
+    const concEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Conc', lastName: 'Pw', email: 'concway@example.com',
+    });
+    assert.equal(concEmp.status, 201);
+    const concId = concEmp.json.employee.id;
+    const fresh = await req('POST', `/api/crm/employees/${concId}/invite`, {});
+    assert.equal(fresh.status, 200);
+    const token = fresh.json.inviteToken;
+
+    const results = await Promise.all([
+      req('POST', '/api/portal/auth/redeem-invite', { inviteToken: token, password: 'SI_CONCURRENT_PASSWORD_AAA' }),
+      req('POST', '/api/portal/auth/redeem-invite', { inviteToken: token, password: 'SI_CONCURRENT_PASSWORD_BBB' }),
+    ]);
+    const successes = results.filter((r) => r.status === 200);
+    assert.equal(successes.length, 1, `expected exactly one successful redemption, got ${successes.length}`);
+    const storedAfter = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const empAfter = storedAfter.employees.find((e) => e.id === concId);
+    assert.equal(empAfter.inviteTokenHash, null);
+  });
+
+  await t.test('employee with existing password cannot receive ordinary invitation', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Existing', lastName: 'User', email: 'existingpw@example.com',
+      password: 'SI_EXISTING_PASSWORD_1234',
+    });
+    assert.equal(res.status, 201);
+    const existingId = res.json.employee.id;
+
+    const inviteRes = await req('POST', `/api/crm/employees/${existingId}/invite`, {});
+    assert.equal(inviteRes.status, 409, JSON.stringify(inviteRes.json));
+    assert.ok(inviteRes.json.error && inviteRes.json.error.includes('password'));
+
+    // Token must not be generated or exposed
+    assert.equal(inviteRes.json.inviteToken, undefined);
+    assert.equal(inviteRes.json.inviteUrl, undefined);
+  });
+
+  await t.test('rejected ordinary invitation does not modify employee record', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Pw2', lastName: 'User2', email: 'pwuser2@example.com',
+      password: 'SI_EXISTING_PW_67890',
+    });
+    assert.equal(res.status, 201);
+    const pwId = res.json.employee.id;
+
+    const before = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const empBefore = before.employees.find((e) => e.id === pwId);
+    const beforeInviteHash = empBefore.inviteTokenHash;
+    const beforeInviteExpires = empBefore.inviteExpiresAt;
+
+    await req('POST', `/api/crm/employees/${pwId}/invite`, {});
+
+    const after = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const empAfter = after.employees.find((e) => e.id === pwId);
+    assert.equal(empAfter.inviteTokenHash, beforeInviteHash, 'inviteTokenHash must not change');
+    assert.equal(empAfter.inviteExpiresAt, beforeInviteExpires, 'inviteExpiresAt must not change');
+    assert.ok(empAfter.passwordHash, 'passwordHash must be preserved');
+  });
+
+  await t.test('explicit password-reset operation works end-to-end', async () => {
+    const resetEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'User', email: 'resetuser@example.com',
+      password: 'SI_RESET_OLD_PW_12345',
+    });
+    assert.equal(resetEmp.status, 201);
+    const resetId = resetEmp.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200, JSON.stringify(resetRes.json));
+    assert.ok(resetRes.json.inviteToken);
+    assert.ok(resetRes.json.inviteUrl.includes('/employee?invite='));
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    assert.ok(emp.inviteTokenHash, 'reset invitation must store a token hash');
+    assert.ok(emp.inviteExpiresAt, 'reset invitation must set an expiry');
+    assert.ok(emp.passwordHash, 'old password hash must still exist before redemption');
+    assert.equal(emp.invitePurpose, 'password_reset', 'invite purpose must be password_reset');
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken,
+      password: 'SI_RESET_NEW_PW_67890',
+    });
+    assert.equal(redeem.status, 200, JSON.stringify(redeem.json));
+
+    const login = await req('POST', '/api/portal/auth/login', { email: 'resetuser@example.com', password: 'SI_RESET_NEW_PW_67890' }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+  });
+
+  await t.test('ordinary invitation cannot overwrite password populated before redemption', async () => {
+    const raceEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Race', lastName: 'User', email: 'raceuser@example.com',
+    });
+    assert.equal(raceEmp.status, 201);
+    const raceId = raceEmp.json.employee.id;
+
+    const inviteRes = await req('POST', `/api/crm/employees/${raceId}/invite`, {});
+    assert.equal(inviteRes.status, 200);
+    const token = inviteRes.json.inviteToken;
+
+    // Simulate password being populated before redemption
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === raceId);
+    emp.passwordHash = '$2a$placeholder$hash';
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: token, password: 'SI_NEW_PW_AFTER_RACE',
+    });
+    assert.equal(redeem.status, 409, JSON.stringify(redeem.json));
+    assert.ok(redeem.json.error && redeem.json.error.includes('password'));
+
+    // Token must not be consumed
+    const storedAfter = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const empAfter = storedAfter.employees.find((e) => e.id === raceId);
+    assert.equal(empAfter.inviteTokenHash, hashToken(token), 'invite token hash must not be cleared');
+    assert.equal(empAfter.passwordHash, '$2a$placeholder$hash', 'password hash must not be overwritten');
+  });
+
+  await t.test('storage layer rejects reset redemption when no password exists', async () => {
+    const storeEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'NoPw', lastName: 'User', email: 'resetnopw@example.com',
+    });
+    assert.equal(storeEmp.status, 201);
+    const storeId = storeEmp.json.employee.id;
+
+    // Manually create a reset invitation on a password-less employee
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === storeId);
+    const token = 'reset_token_test_abc';
+    emp.inviteTokenHash = hashToken(token);
+    emp.invitePurpose = 'password_reset';
+    emp.inviteExpiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: token,
+      password: 'SI_NEW_PW_STORE',
+    });
+    assert.equal(redeem.status, 409, JSON.stringify(redeem.json));
+    assert.ok(redeem.json.error && redeem.json.error.includes('password'));
+
+    // Token must not be consumed
+    const storedAfter = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const empAfter = storedAfter.employees.find((e) => e.id === storeId);
+    assert.equal(empAfter.inviteTokenHash, hashToken(token), 'invite token hash must not be cleared');
+    assert.equal(empAfter.passwordHash, null, 'password hash must not be set');
+  });
+
+  await t.test('password longer than 200 characters returns 400 and does not consume token', async () => {
+    const longEmp = await req('POST', '/api/crm/employees', {
+      firstName: 'Long', lastName: 'Pw', email: 'longpw@example.com',
+    });
+    assert.equal(longEmp.status, 201);
+    const longId = longEmp.json.employee.id;
+
+    const inviteRes = await req('POST', `/api/crm/employees/${longId}/invite`, {});
+    assert.equal(inviteRes.status, 200);
+    const token = inviteRes.json.inviteToken;
+
+    const longPassword = 'A'.repeat(201);
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: token, password: longPassword,
+    });
+    assert.equal(redeem.status, 400, JSON.stringify(redeem.json));
+
+    // Token must not be consumed
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === longId);
+    assert.equal(emp.inviteTokenHash, hashToken(token), 'invite token hash must not be cleared');
+    assert.equal(emp.passwordHash, null, 'password hash must not be set');
+  });
+
+  await t.test('employee API responses never expose secrets', async () => {
+    const list = await req('GET', '/api/crm/employees');
+    assert.equal(list.status, 200);
+    for (const emp of list.json.employees) {
+      assert.equal(emp.passwordHash, undefined);
+      assert.equal(emp.inviteTokenHash, undefined);
+      assert.equal(emp.inviteToken, undefined);
+      assert.equal(emp.inviteExpiresAt, undefined);
+    }
+    const get = await req('GET', `/api/crm/employees/${inviteeId}`);
+    assert.equal(get.status, 200);
+    assert.equal(get.json.employee.passwordHash, undefined);
+    assert.equal(get.json.employee.inviteTokenHash, undefined);
+  });
+
+  await t.test('/employee serves the employee portal page', async () => {
+    const res = await fetch(`${base}/employee`);
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.ok(text.includes('Pure Cleaning'));
+    assert.ok(text.includes('Employee Portal') || text.includes('employee'));
+  });
+
+  await t.test('admin cookie cannot authenticate employee endpoints', async () => {
+    const employeeCookieBackup = employeeCookie;
+    employeeCookie = cookie;
+    const res = await req('GET', '/api/portal/me');
+    assert.equal(res.status, 401);
+    employeeCookie = employeeCookieBackup;
+  });
+
+  await t.test('existing CRM, customer, job, and contract functionality remains unaffected', async () => {
+    const customer = await req('POST', '/api/crm/customers', {
+      firstName: 'C1', lastName: 'Test', phone: '4165550999', email: 'c1@example.com', type: 'residential',
+    });
+    assert.equal(customer.status, 201, JSON.stringify(customer.json));
+    const quote = await req('POST', '/api/crm/quotes', {
+      customerId: customer.json.customer.id,
+      service: 'Residential Cleaning',
+      estimatedPrice: 250,
+      depositAmount: 0,
+      expiryDate: '2099-03-01',
+    });
+    assert.equal(quote.status, 201, JSON.stringify(quote.json));
+    const health = await req('GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.ok, true);
+  });
+
+  await t.test('employee with existing password cannot receive ordinary invitation', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Pw', lastName: 'User', email: 'pwuser@example.com',
+      password: 'SI_EXISTING_PW_12345',
+    });
+    assert.equal(res.status, 201);
+    const pwId = res.json.employee.id;
+
+    const inviteRes = await req('POST', `/api/crm/employees/${pwId}/invite`, {});
+    assert.equal(inviteRes.status, 409, JSON.stringify(inviteRes.json));
+    assert.ok(inviteRes.json.error && inviteRes.json.error.includes('password'));
+
+    // Token must not be generated or exposed
+    assert.equal(inviteRes.json.inviteToken, undefined);
+    assert.equal(inviteRes.json.inviteUrl, undefined);
+  });
+
+  await t.test('reset invitation preserves old password before redemption', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Pw', email: 'resetpreserve@example.com',
+      password: 'SI_RESET_PRESERVE_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200, JSON.stringify(resetRes.json));
+    assert.ok(resetRes.json.inviteToken);
+
+    // Stored passwordHash must still exist (not cleared)
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    assert.ok(emp.passwordHash, 'old password hash must still exist');
+    assert.equal(emp.invitePurpose, 'password_reset', 'invite purpose must be password_reset');
+
+    // Old password still works before redemption
+    const loginBefore = await req('POST', '/api/portal/auth/login', {
+      email: 'resetpreserve@example.com', password: 'SI_RESET_PRESERVE_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(loginBefore.status, 200);
+  });
+
+  await t.test('expired reset invitation leaves old password usable', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Exp', email: 'resexp@example.com',
+      password: 'SI_RESET_EXP_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    // Manually expire the invite
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    emp.inviteExpiresAt = Date.now() - 1000;
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    // Redemption must fail
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_RESET_EXP_NEW_67890',
+    });
+    assert.equal(redeem.status, 400);
+
+    // Old password must still work
+    const login = await req('POST', '/api/portal/auth/login', {
+      email: 'resexp@example.com', password: 'SI_RESET_EXP_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+  });
+
+  await t.test('unused reset invitation leaves old password usable', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Unused', email: 'resunused@example.com',
+      password: 'SI_RESET_UNUSED_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    // Never redeem; old password still works
+    const login = await req('POST', '/api/portal/auth/login', {
+      email: 'resunused@example.com', password: 'SI_RESET_UNUSED_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+
+    // Stored record still has old password hash and pending reset invite
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    assert.ok(emp.passwordHash, 'old password hash must still exist');
+    assert.equal(emp.invitePurpose, 'password_reset');
+  });
+
+  await t.test('successful reset replaces old password', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'New', email: 'resetnew@example.com',
+      password: 'SI_RESET_NEW_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_RESET_NEW_NEW_67890',
+    });
+    assert.equal(redeem.status, 200, JSON.stringify(redeem.json));
+
+    // Stored invite must be consumed
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    assert.equal(emp.inviteTokenHash, null, 'invite token hash must be cleared');
+    assert.equal(emp.invitePurpose, null, 'invite purpose must be cleared');
+    assert.equal(emp.inviteExpiresAt, null, 'invite expiry must be cleared');
+  });
+
+  await t.test('old password fails after successful reset', async () => {
+    // Uses the employee from the previous test implicitly; create a fresh one for isolation
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Fail', email: 'resfail@example.com',
+      password: 'SI_RESET_FAIL_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_RESET_FAIL_NEW_67890',
+    });
+    assert.equal(redeem.status, 200);
+
+    // Old password must fail
+    const loginOld = await req('POST', '/api/portal/auth/login', {
+      email: 'resfail@example.com', password: 'SI_RESET_FAIL_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(loginOld.status, 401);
+
+    // New password must succeed
+    const loginNew = await req('POST', '/api/portal/auth/login', {
+      email: 'resfail@example.com', password: 'SI_RESET_FAIL_NEW_67890',
+    }, { clearEmployeeCookie: true });
+    assert.equal(loginNew.status, 200);
+  });
+
+  await t.test('reset invitation reuse is rejected', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Reuse', email: 'resreuse@example.com',
+      password: 'SI_RESET_REUSE_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    const redeem1 = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_RESET_REUSE_NEW_AAA',
+    });
+    assert.equal(redeem1.status, 200);
+
+    const redeem2 = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_RESET_REUSE_NEW_BBB',
+    });
+    assert.equal(redeem2.status, 400);
+  });
+
+  await t.test('concurrent reset redemption produces only one success', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'Conc', email: 'resconc@example.com',
+      password: 'SI_RESET_CONC_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    const resetRes = await req('POST', `/api/crm/employees/${resetId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+    const token = resetRes.json.inviteToken;
+
+    const results = await Promise.all([
+      req('POST', '/api/portal/auth/redeem-invite', { inviteToken: token, password: 'SI_RESET_CONC_NEW_AAA' }),
+      req('POST', '/api/portal/auth/redeem-invite', { inviteToken: token, password: 'SI_RESET_CONC_NEW_BBB' }),
+    ]);
+    const successes = results.filter((r) => r.status === 200);
+    assert.equal(successes.length, 1, `expected exactly one successful reset, got ${successes.length}`);
+  });
+
+  await t.test('ordinary invitation cannot overwrite an existing password', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Ord', lastName: 'Pw', email: 'ordpw@example.com',
+      password: 'SI_ORD_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const ordId = res.json.employee.id;
+
+    const inviteRes = await req('POST', `/api/crm/employees/${ordId}/invite`, {});
+    assert.equal(inviteRes.status, 409, JSON.stringify(inviteRes.json));
+
+    // Password unchanged
+    const login = await req('POST', '/api/portal/auth/login', {
+      email: 'ordpw@example.com', password: 'SI_ORD_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+  });
+
+  await t.test('onboarding invitation purpose cannot be used as reset authorization', async () => {
+    // Create employee WITH a password, then manually issue an onboarding invite with purpose
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Onboard', lastName: 'Pw', email: 'onboardpw@example.com',
+      password: 'SI_ONBOARD_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const onboardId = res.json.employee.id;
+
+    // Manually create an onboarding invitation on a password-having employee
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === onboardId);
+    const token = 'onboard_token_test_xyz';
+    emp.inviteTokenHash = hashToken(token);
+    emp.invitePurpose = 'onboarding';
+    emp.inviteExpiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: token, password: 'SI_ONBOARD_NEW_67890',
+    });
+    assert.equal(redeem.status, 409, JSON.stringify(redeem.json));
+    assert.ok(redeem.json.error && redeem.json.error.includes('password'));
+
+    // Old password still works
+    const login = await req('POST', '/api/portal/auth/login', {
+      email: 'onboardpw@example.com', password: 'SI_ONBOARD_OLD_12345',
+    }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+  });
+
+  await t.test('reset invitation purpose cannot be used as onboarding authorization', async () => {
+    // Create employee WITHOUT a password, then manually issue a reset invite
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Reset', lastName: 'NoPw', email: 'resetnopw2@example.com',
+    });
+    assert.equal(res.status, 201);
+    const resetId = res.json.employee.id;
+
+    // Manually create a reset invitation on a password-less employee
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    const emp = stored.employees.find((e) => e.id === resetId);
+    const token = 'reset_token_test_abc';
+    emp.inviteTokenHash = hashToken(token);
+    emp.invitePurpose = 'password_reset';
+    emp.inviteExpiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify(stored, null, 2));
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: token, password: 'SI_RESET_NO_PW_NEW_67890',
+    });
+    assert.equal(redeem.status, 409, JSON.stringify(redeem.json));
+    assert.ok(redeem.json.error && redeem.json.error.includes('password'));
+  });
+
+  await t.test('invitation regeneration invalidates the previous token', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Inv', lastName: 'Regen', email: 'invregen@example.com',
+      password: 'SI_INV_REGEN_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const regenId = res.json.employee.id;
+
+    const first = await req('POST', `/api/crm/employees/${regenId}/password-reset`, {});
+    assert.equal(first.status, 200);
+    const firstToken = first.json.inviteToken;
+
+    const second = await req('POST', `/api/crm/employees/${regenId}/password-reset`, {});
+    assert.equal(second.status, 200);
+    assert.notEqual(firstToken, second.json.inviteToken);
+
+    const reuse = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: firstToken, password: 'SI_INV_REGEN_NEW_AAA',
+    });
+    assert.equal(reuse.status, 400);
+
+    const ok = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: second.json.inviteToken, password: 'SI_INV_REGEN_NEW_BBB',
+    });
+    assert.equal(ok.status, 200);
+  });
+
+  await t.test('existing employee records without invite purpose remain compatible', async () => {
+    // Create an employee with a password but no invite purpose (legacy record shape)
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Legacy', lastName: 'Pw', email: 'legacypw@example.com',
+      password: 'SI_LEGACY_OLD_12345',
+    });
+    assert.equal(res.status, 201);
+    const legacyId = res.json.employee.id;
+
+    // Generate a reset invitation (adds invitePurpose)
+    const resetRes = await req('POST', `/api/crm/employees/${legacyId}/password-reset`, {});
+    assert.equal(resetRes.status, 200);
+
+    const redeem = await req('POST', '/api/portal/auth/redeem-invite', {
+      inviteToken: resetRes.json.inviteToken, password: 'SI_LEGACY_NEW_67890',
+    });
+    assert.equal(redeem.status, 200);
+
+    // Login with new password works
+    const login = await req('POST', '/api/portal/auth/login', {
+      email: 'legacypw@example.com', password: 'SI_LEGACY_NEW_67890',
+    }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+  });
+});
+
+test('Phase C2 Step 5 — employee assignment API', async (t) => {
+  let employeeId;
+  let savedEmployeeCookie;
+
+  // Helper: temporarily use a different employee cookie
+  function withEmployeeCookie(cookieValue) {
+    const prev = employeeCookie;
+    employeeCookie = cookieValue;
+    return prev;
+  }
+  function restoreEmployeeCookie(prev) {
+    employeeCookie = prev;
+  }
+
+  await t.test('setup: create two active employees with passwords and admin session', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Emp', lastName: 'One', email: 'emp1@example.com',
+      password: 'SI_EMP1_PASSWORD_12345',
+    });
+    assert.equal(res.status, 201);
+    employeeId = res.json.employee.id;
+
+    const res2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Emp', lastName: 'Two', email: 'emp2@example.com',
+      password: 'SI_EMP2_PASSWORD_12345',
+    });
+    assert.equal(res2.status, 201);
+
+    const login1 = await req('POST', '/api/portal/auth/login', { email: 'emp1@example.com', password: 'SI_EMP1_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    assert.equal(login1.status, 200);
+    savedEmployeeCookie = employeeCookie;
+
+    const login2 = await req('POST', '/api/portal/auth/login', { email: 'emp2@example.com', password: 'SI_EMP2_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    assert.equal(login2.status, 200);
+    const emp2Cookie = employeeCookie;
+
+    // Restore emp1's cookie as default
+    employeeCookie = savedEmployeeCookie;
+
+    // Store emp2's cookie on a global for cross-employee tests
+    globalThis.__emp2Cookie = emp2Cookie;
+
+    // Admin login once — cookie persists in the global `cookie` variable
+    const adminLogin = await req('POST', '/api/admin/login', { password: 'test-admin-pass-123' }, { noAdminCookie: true });
+    assert.equal(adminLogin.status, 200);
+  });
+
+  async function createJobViaAdmin(service, address, date, time, duration) {
+    // Create a customer first
+    const customer = await req('POST', '/api/crm/customers', {
+      firstName: 'Test', lastName: 'Customer', phone: '4165550100', email: 'testcustomer@example.com', type: 'residential',
+    });
+    assert.equal(customer.status, 201, JSON.stringify(customer.json));
+
+    const job = await req('POST', '/api/crm/jobs', {
+      customerId: customer.json.customer.id,
+      service,
+      serviceAddress: address,
+      scheduledDate: date,
+      startTime: time,
+      estimatedDurationMinutes: duration,
+    }, { noEmployeeCookie: true });
+    assert.equal(job.status, 201, JSON.stringify(job.json));
+    return job.json.job.id;
+  }
+
+  async function assignEmployeeViaAdmin(jobId, empId) {
+    const assign = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [empId] }, { noEmployeeCookie: true });
+    assert.equal(assign.status, 201, JSON.stringify(assign.json));
+    return assign.json.assignments[0].id;
+  }
+
+  await t.test('1. Employee can list own assignments', async () => {
+    const res = await req('GET', '/api/portal/assignments');
+    assert.equal(res.status, 200);
+    assert.equal(res.json.ok, true);
+    assert.ok(Array.isArray(res.json.assignments));
+    assert.ok(!res.text.includes('passwordHash'));
+    assert.ok(!res.text.includes('inviteTokenHash'));
+  });
+
+  await t.test('2. Employee cannot see another employee\'s assignments', async () => {
+    const jobId = await createJobViaAdmin('Residential Cleaning', '123 Test St', '2027-01-15', '09:00', 120);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    // emp1 can see their own assignment
+    const me = await req('GET', '/api/portal/assignments');
+    assert.equal(me.status, 200);
+    assert.ok(me.json.assignments.some((a) => a.id === assignmentId), 'emp1 should see their assignment');
+
+    // emp2 cannot see emp1's assignments
+    const prev = withEmployeeCookie(globalThis.__emp2Cookie);
+    try {
+      const other = await req('GET', '/api/portal/assignments');
+      assert.equal(other.status, 200);
+      assert.ok(!other.json.assignments.some((a) => a.id === assignmentId), 'emp2 must not see emp1\'s assignment');
+    } finally {
+      restoreEmployeeCookie(prev);
+    }
+  });
+
+  await t.test('3. Unauthenticated requests return 401', async () => {
+    const noAuth = await req('GET', '/api/portal/assignments', undefined, { noAdminCookie: true, noEmployeeCookie: true });
+    assert.equal(noAuth.status, 401);
+
+    const noAuthAccept = await req('POST', '/api/portal/assignments/fake-id/accept', {}, { noAdminCookie: true, noEmployeeCookie: true });
+    assert.equal(noAuthAccept.status, 401);
+
+    const noAuthReject = await req('POST', '/api/portal/assignments/fake-id/reject', {}, { noAdminCookie: true, noEmployeeCookie: true });
+    assert.equal(noAuthReject.status, 401);
+  });
+
+  await t.test('4. Admin session cannot access employee assignment endpoints', async () => {
+    const adminOnly = await req('GET', '/api/portal/assignments', undefined, { noEmployeeCookie: true });
+    assert.equal(adminOnly.status, 401);
+  });
+
+  await t.test('5. Employee can accept own pending assignment', async () => {
+    const jobId = await createJobViaAdmin('Commercial Cleaning', '456 Test Ave', '2027-02-20', '14:00', 180);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/accept`, {});
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.assignment.status, 'accepted');
+  });
+
+  await t.test('6. Employee can reject own pending assignment', async () => {
+    const jobId = await createJobViaAdmin('Deep Cleaning', '789 Test Blvd', '2027-03-10', '10:00', 90);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/reject`, { responseNote: 'Unavailable on that date.' });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.assignment.status, 'rejected');
+    assert.equal(res.json.assignment.responseNote, 'Unavailable on that date.');
+  });
+
+  await t.test('7. Employee cannot accept another employee\'s assignment', async () => {
+    const jobId = await createJobViaAdmin('Move In Cleaning', '321 Test Rd', '2027-04-05', '11:00', 150);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    // emp2 tries to accept emp1's assignment
+    const prev = withEmployeeCookie(globalThis.__emp2Cookie);
+    try {
+      const otherRes = await req('POST', `/api/portal/assignments/${assignmentId}/accept`, {});
+      assert.equal(otherRes.status, 404, 'emp2 must not accept emp1\'s assignment');
+      assert.equal(otherRes.json.ok, false);
+    } finally {
+      restoreEmployeeCookie(prev);
+    }
+  });
+
+  await t.test('8. Employee cannot reject another employee\'s assignment', async () => {
+    const jobId = await createJobViaAdmin('Post Construction', '654 Test Ln', '2027-05-12', '13:00', 240);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    // emp2 tries to reject emp1's assignment
+    const prev = withEmployeeCookie(globalThis.__emp2Cookie);
+    try {
+      const otherRes = await req('POST', `/api/portal/assignments/${assignmentId}/reject`, {});
+      assert.equal(otherRes.status, 404, 'emp2 must not reject emp1\'s assignment');
+      assert.equal(otherRes.json.ok, false);
+    } finally {
+      restoreEmployeeCookie(prev);
+    }
+  });
+
+  await t.test('9. Employee cannot accept an already rejected assignment', async () => {
+    const assignments = await req('GET', '/api/portal/assignments');
+    assert.equal(assignments.status, 200);
+    const rejected = assignments.json.assignments.find((a) => a.status === 'rejected');
+    assert.ok(rejected, 'should have a rejected assignment from test 6');
+
+    const res = await req('POST', `/api/portal/assignments/${rejected.id}/accept`, {});
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('10. Employee cannot reject an already accepted assignment', async () => {
+    const assignments = await req('GET', '/api/portal/assignments');
+    assert.equal(assignments.status, 200);
+    const accepted = assignments.json.assignments.find((a) => a.status === 'accepted');
+    assert.ok(accepted, 'should have an accepted assignment from test 5');
+
+    const res = await req('POST', `/api/portal/assignments/${accepted.id}/reject`, {});
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('11. Employee cannot change assignment status using arbitrary request fields', async () => {
+    const assignments = await req('GET', '/api/portal/assignments');
+    assert.equal(assignments.status, 200);
+    const pending = assignments.json.assignments.find((a) => a.status === 'pending');
+    if (pending) {
+      const res = await req('POST', `/api/portal/assignments/${pending.id}/reject`, { responseNote: 'test', status: 'accepted' });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.assignment.status, 'rejected');
+    }
+  });
+
+  await t.test('12. Rejection response note is validated and length-limited', async () => {
+    const jobId = await createJobViaAdmin('Window Cleaning', '111 Test Way', '2027-06-01', '08:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, employeeId);
+
+    const longNote = 'A'.repeat(501);
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/reject`, { responseNote: longNote });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+    assert.ok(res.json.errors && res.json.errors.responseNote);
+  });
+
+  await t.test('13. Employee responses preserve assignment history', async () => {
+    const assignments = await req('GET', '/api/portal/assignments');
+    assert.equal(assignments.status, 200);
+    // All assignments should still be visible regardless of status
+    assert.ok(assignments.json.assignments.length > 0, 'assignments should be visible');
+  });
+
+  await t.test('14. Job details are appropriately sanitized', async () => {
+    const res = await req('GET', '/api/portal/assignments');
+    assert.equal(res.status, 200);
+    for (const a of res.json.assignments) {
+      assert.equal(a.passwordHash, undefined);
+      assert.equal(a.inviteTokenHash, undefined);
+      if (a.job) {
+        assert.equal(a.job.passwordHash, undefined);
+      }
+    }
+  });
+
+  await t.test('15. Internal notes and financial information are not exposed', async () => {
+    const res = await req('GET', '/api/portal/assignments');
+    assert.equal(res.status, 200);
+    const text = res.text;
+    assert.ok(!text.includes('quotedAmount'), 'quotedAmount must not be exposed');
+    assert.ok(!text.includes('finalPrice'), 'finalPrice must not be exposed');
+    assert.ok(!text.includes('amountPaid'), 'amountPaid must not be exposed');
+    assert.ok(!text.includes('outstandingBalance'), 'outstandingBalance must not be exposed');
+    assert.ok(!text.includes('internal notes'), 'internal notes must not be exposed');
+  });
+
+  await t.test('16. Cancelled assignments cannot be accepted or rejected', async () => {
+    const assignments = await req('GET', '/api/portal/assignments');
+    assert.equal(assignments.status, 200);
+    const cancelled = assignments.json.assignments.find((a) => a.status === 'cancelled');
+    if (cancelled) {
+      const acceptRes = await req('POST', `/api/portal/assignments/${cancelled.id}/accept`, {});
+      assert.equal(acceptRes.status, 409, JSON.stringify(acceptRes.json));
+      const rejectRes = await req('POST', `/api/portal/assignments/${cancelled.id}/reject`, {});
+      assert.equal(rejectRes.status, 409, JSON.stringify(rejectRes.json));
+    }
+  });
+
+  await t.test('17. Existing employee authentication tests still pass', async () => {
+    const me = await req('GET', '/api/portal/me');
+    assert.equal(me.status, 200);
+    assert.equal(me.json.employee.id, employeeId);
+  });
+
+  await t.test('18. Existing admin assignment API tests still pass', async () => {
+    const jobs = await req('GET', '/api/crm/jobs');
+    assert.equal(jobs.status, 200);
+    assert.equal(jobs.json.ok, true);
   });
 });

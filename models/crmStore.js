@@ -122,6 +122,63 @@ end
 return cjson.encode({ result = 'not_found' })
 `;
 
+const LUA_REDEEM_INVITE = `
+local items = redis.call('LRANGE', KEYS[1], 0, -1)
+local expectedTokenHash = ARGV[1]
+local passwordHash = ARGV[2]
+local now = tonumber(ARGV[3])
+local updatedAt = ARGV[4]
+
+local function normalizeVersion(value)
+  local version = tonumber(value)
+  if version == nil or version < 1 then
+    return 1
+  end
+  return math.floor(version)
+end
+
+for index = 1, #items do
+  local decodeOk, record = pcall(cjson.decode, items[index])
+  if decodeOk and type(record) == 'table' then
+    if record.inviteTokenHash == expectedTokenHash then
+      local purpose = record.invitePurpose or 'onboarding'
+
+      if purpose == 'password_reset' then
+        -- Reset requires an existing password to replace.
+        if not record.passwordHash then
+          return cjson.encode({ result = 'no_password', record = record })
+        end
+      else
+        -- Onboarding must not overwrite an existing password.
+        if record.passwordHash then
+          return cjson.encode({ result = 'has_password', record = record })
+        end
+      end
+
+      if record.status ~= 'active' then
+        return cjson.encode({ result = 'not_active', record = record })
+      end
+
+      local expiry = tonumber(record.inviteExpiresAt)
+      if not record.inviteExpiresAt or expiry == nil or expiry <= now then
+        return cjson.encode({ result = 'expired', record = record })
+      end
+
+      record.passwordHash = passwordHash
+      record.inviteTokenHash = nil
+      record.inviteExpiresAt = nil
+      record.invitePurpose = nil
+      record.version = normalizeVersion(record.version) + 1
+      record.updatedAt = updatedAt
+      redis.call('LSET', KEYS[1], index - 1, cjson.encode(record))
+      return cjson.encode({ result = 'ok', record = record })
+    end
+  end
+end
+
+return cjson.encode({ result = 'not_found' })
+`;
+
 const LUA_CREATE_UNIQUE = `
 local items = redis.call('LRANGE', KEYS[1], 0, -1)
 local uniqueField = ARGV[1]
@@ -694,6 +751,179 @@ jobRecord.statusHistory = statusHistory or {}
 table.insert(jobRecord.statusHistory, { status = 'cancelled', at = cancelledAt })
 redis.call('LSET', KEYS[1], jobIndex - 1, cjson.encode(jobRecord))
 return cjson.encode({ result = 'ok', record = jobRecord })
+`;
+
+const LUA_CREATE_ASSIGNMENTS = `
+local assignments = redis.call('LRANGE', KEYS[1], 0, -1)
+local jobs = redis.call('LRANGE', KEYS[2], 0, -1)
+local recordsJson = ARGV[1]
+local now = ARGV[2]
+
+local supplied = cjson.decode(recordsJson)
+
+-- Validate all records and check for duplicate active assignments
+for _, record in ipairs(supplied) do
+  if not record.jobId or not record.employeeId then
+    return cjson.encode({ result = 'invalid_field' })
+  end
+
+  for index = 1, #assignments do
+    local decodeOk, existing = pcall(cjson.decode, assignments[index])
+    if decodeOk and type(existing) == 'table' then
+      if existing.jobId == record.jobId and existing.employeeId == record.employeeId
+         and (existing.status == 'pending' or existing.status == 'accepted') then
+        return cjson.encode({ result = 'duplicate_active', record = existing })
+      end
+    end
+  end
+end
+
+-- Insert all assignments
+for _, record in ipairs(supplied) do
+  redis.call('LPUSH', KEYS[1], cjson.encode(record))
+end
+
+-- Recalculate assignedTo for each affected job
+local affectedJobs = {}
+for _, record in ipairs(supplied) do
+  affectedJobs[record.jobId] = true
+end
+
+for jobId in pairs(affectedJobs) do
+  local accepted = {}
+
+  for index = 1, #assignments do
+    local decodeOk, existing = pcall(cjson.decode, assignments[index])
+    if decodeOk and type(existing) == 'table' and existing.jobId == jobId and existing.status == 'accepted' then
+      table.insert(accepted, existing)
+    end
+  end
+
+  for _, record in ipairs(supplied) do
+    if record.jobId == jobId and record.status == 'accepted' then
+      table.insert(accepted, record)
+    end
+  end
+
+  table.sort(accepted, function(a, b)
+    local atA = a.assignedAt or ''
+    local atB = b.assignedAt or ''
+    if atA < atB then return true end
+    if atA > atB then return false end
+    return (a.id or '') < (b.id or '')
+  end)
+
+  local assignedTo = #accepted > 0 and accepted[1].employeeId or ''
+
+  for index = 1, #jobs do
+    local decodeOk, job = pcall(cjson.decode, jobs[index])
+    if decodeOk and type(job) == 'table' and job.id == jobId then
+      if job.assignedTo ~= assignedTo then
+        job.assignedTo = assignedTo
+        job.version = (tonumber(job.version) or 1) + 1
+        job.updatedAt = now
+        redis.call('LSET', KEYS[2], index - 1, cjson.encode(job))
+      end
+      break
+    end
+  end
+end
+
+return cjson.encode({ result = 'ok', created = supplied })
+`;
+
+const LUA_UPDATE_ASSIGNMENT_STATUS = `
+local assignments = redis.call('LRANGE', KEYS[1], 0, -1)
+local jobs = redis.call('LRANGE', KEYS[2], 0, -1)
+local targetId = ARGV[1]
+local newStatus = ARGV[2]
+local respondedAt = ARGV[3]
+local responseNote = ARGV[4]
+local updatedAt = ARGV[5]
+
+local targetRecord = nil
+local targetIndex = nil
+
+for index = 1, #assignments do
+  local decodeOk, record = pcall(cjson.decode, assignments[index])
+  if decodeOk and type(record) == 'table' then
+    if record.id == targetId then
+      targetRecord = record
+      targetIndex = index
+      break
+    end
+  end
+end
+
+if not targetRecord then
+  return cjson.encode({ result = 'not_found' })
+end
+
+if newStatus == 'accepted' or newStatus == 'rejected' then
+  if targetRecord.status ~= 'pending' then
+    return cjson.encode({ result = 'invalid_status', record = targetRecord })
+  end
+elseif newStatus == 'cancelled' then
+  if targetRecord.status ~= 'pending' and targetRecord.status ~= 'accepted' then
+    return cjson.encode({ result = 'invalid_status', record = targetRecord })
+  end
+else
+  return cjson.encode({ result = 'invalid_field' })
+end
+
+targetRecord.status = newStatus
+targetRecord.updatedAt = updatedAt
+if respondedAt and respondedAt ~= '' then
+  targetRecord.respondedAt = respondedAt
+end
+if responseNote ~= nil then
+  targetRecord.responseNote = responseNote
+end
+targetRecord.version = (tonumber(targetRecord.version) or 1) + 1
+redis.call('LSET', KEYS[1], targetIndex - 1, cjson.encode(targetRecord))
+
+local jobId = targetRecord.jobId
+local accepted = {}
+
+for index = 1, #assignments do
+  local decodeOk, existing = pcall(cjson.decode, assignments[index])
+  if decodeOk and type(existing) == 'table' and existing.jobId == jobId and existing.status == 'accepted' then
+    if existing.id == targetId and targetRecord.status ~= 'accepted' then
+      -- target was accepted before, no longer accepted
+    else
+      table.insert(accepted, existing)
+    end
+  end
+end
+
+if targetRecord.status == 'accepted' then
+  table.insert(accepted, targetRecord)
+end
+
+table.sort(accepted, function(a, b)
+  local atA = a.assignedAt or ''
+  local atB = b.assignedAt or ''
+  if atA < atB then return true end
+  if atA > atB then return false end
+  return (a.id or '') < (b.id or '')
+end)
+
+local assignedTo = #accepted > 0 and accepted[1].employeeId or ''
+
+for index = 1, #jobs do
+  local decodeOk, job = pcall(cjson.decode, jobs[index])
+  if decodeOk and type(job) == 'table' and job.id == jobId then
+    if job.assignedTo ~= assignedTo then
+      job.assignedTo = assignedTo
+      job.version = (tonumber(job.version) or 1) + 1
+      job.updatedAt = updatedAt
+      redis.call('LSET', KEYS[2], index - 1, cjson.encode(job))
+    end
+    break
+  end
+end
+
+return cjson.encode({ result = 'ok', record = targetRecord })
 `;
 
 function storageError(code, message) {
@@ -1394,7 +1624,7 @@ async function cancelContractJobLease(jobId, options = {}) {
 }
 
 // Employees must never be serialized to any API response with secrets included.
-const EMPLOYEE_SECRET_FIELDS = ['passwordHash', 'inviteTokenHash', 'inviteToken', 'inviteExpiresAt', 'invitedAt'];
+const EMPLOYEE_SECRET_FIELDS = ['passwordHash', 'inviteTokenHash', 'inviteToken', 'inviteExpiresAt', 'invitedAt', 'invitePurpose'];
 
 function sanitizeEmployee(record) {
   if (!record || typeof record !== 'object') return record;
@@ -1941,6 +2171,98 @@ function updateLocal(collection, id, updater, options = {}) {
   return normalizeRecord(collection, normalized);
 }
 
+function redeemInviteLocal(tokenHash, passwordHash, now) {
+  const db = readLocalDbSync();
+  const records = db.employees;
+  const index = records.findIndex((record) => record && record.inviteTokenHash === tokenHash);
+  if (index === -1) {
+    return { ok: false, reason: 'invalid_token' };
+  }
+
+  const record = records[index];
+  const purpose = record.invitePurpose || 'onboarding';
+
+  if (purpose === 'password_reset') {
+    if (!record.passwordHash) {
+      return { ok: false, reason: 'no_password' };
+    }
+  } else {
+    if (record.passwordHash) {
+      return { ok: false, reason: 'has_password' };
+    }
+  }
+
+  if (record.status !== 'active') {
+    return { ok: false, reason: 'not_active' };
+  }
+
+  const expiry = toFiniteNumber(record.inviteExpiresAt);
+  if (!record.inviteExpiresAt || expiry === null || expiry <= now) {
+    return { ok: false, reason: 'expired' };
+  }
+
+  const next = { ...record };
+  next.passwordHash = passwordHash;
+  next.inviteTokenHash = null;
+  next.inviteExpiresAt = null;
+  next.invitePurpose = null;
+  next.version = (Number.isInteger(record.version) && record.version > 0 ? record.version : 1) + 1;
+  next.updatedAt = new Date().toISOString();
+  records[index] = next;
+  writeLocalDbSync(db);
+  return { ok: true, record: normalizeRecord('employees', next) };
+}
+
+/*
+ * Atomically redeems a one-time invitation token:
+ * - Finds the employee by stored inviteTokenHash (no id supplied by caller).
+ * - Verifies the token is active, not expired, and not already consumed.
+ * - Sets the password hash and clears the invitation token hash and expiry.
+ * - For Upstash, verification, expiry check, password assignment, and token
+ *   consumption happen inside a single Lua script (server-side atomicity).
+ * - For local storage, the read-check-write runs synchronously in the
+ *   single-process event loop (no interleaving possible).
+ */
+async function redeemInvite(tokenHash, passwordHash) {
+  assertCollection('employees');
+  const now = Date.now();
+  const updatedAt = new Date().toISOString();
+
+  if (!process.env.VERCEL) {
+    return redeemInviteLocal(tokenHash, passwordHash, now);
+  }
+
+  const luaResult = parseLuaResult(
+    await runUpstashCommand([
+      'EVAL',
+      LUA_REDEEM_INVITE,
+      '1',
+      COLLECTIONS.employees.key,
+      tokenHash,
+      passwordHash,
+      String(now),
+      updatedAt,
+    ])
+  );
+
+  switch (luaResult.result) {
+    case 'ok':
+      return { ok: true, record: normalizeRecord('employees', luaResult.record) };
+    case 'not_found':
+      return { ok: false, reason: 'invalid_token' };
+    case 'expired':
+      return { ok: false, reason: 'expired' };
+    case 'not_active':
+      return { ok: false, reason: 'not_active' };
+    case 'has_password':
+      return { ok: false, reason: 'has_password' };
+    case 'no_password':
+      return { ok: false, reason: 'no_password' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
 async function update(collection, id, updater, options = {}) {
   assertCollection(collection);
   if (typeof updater !== 'function') {
@@ -1952,23 +2274,442 @@ async function update(collection, id, updater, options = {}) {
   return updateLocal(collection, id, updater, options);
 }
 
+/*
+ * Assignment storage layer (Phase C2 Step 2).
+ *
+ * The `assignments` collection is authoritative for job-to-employee assignments.
+ * `jobs.assignedTo` is a legacy compatibility projection that is recalculated
+ * from accepted assignments on every mutating operation.
+ *
+ * Local storage: all operations are synchronous read-modify-write cycles that
+ * update both `assignments` and `jobs` collections in a single `writeLocalDbSync`
+ * call. Safe within one Node process; not safe across multiple processes.
+ *
+ * Upstash: mutating operations use a single Lua script across both collection
+ * keys, providing server-side atomicity for validation, mutation, and
+ * projection recalculation.
+ */
+
+function recalculateAssignedToInDb(db, jobId) {
+  const assignments = db.assignments || [];
+  const jobs = db.jobs || [];
+
+  const accepted = assignments
+    .filter((item) => item && item.jobId === jobId && item.status === 'accepted')
+    .sort((a, b) => {
+      const atA = a.assignedAt || '';
+      const atB = b.assignedAt || '';
+      if (atA !== atB) return atA < atB ? -1 : 1;
+      return (a.id || '') < (b.id || '') ? -1 : 1;
+    });
+
+  const assignedTo = accepted.length > 0 ? accepted[0].employeeId : '';
+
+  const jobIndex = jobs.findIndex((item) => item && item.id === jobId);
+  if (jobIndex === -1) return null;
+
+  const job = jobs[jobIndex];
+  const changed = job.assignedTo !== assignedTo;
+  if (changed) {
+    job.assignedTo = assignedTo;
+    job.updatedAt = new Date().toISOString();
+    job.version = Number.isInteger(job.version) && job.version > 0 ? job.version + 1 : 1;
+  }
+
+  return normalizeRecord('jobs', job);
+}
+
+function createAssignmentsLocal(records) {
+  const db = readLocalDbSync();
+  const assignmentRecords = db.assignments || [];
+
+  const normalizedRecords = [];
+  const affectedJobIds = new Set();
+
+  for (const record of records) {
+    if (!record.jobId || !record.employeeId) {
+      return { ok: false, reason: 'invalid_field' };
+    }
+
+    const existingActive = assignmentRecords.find((item) =>
+      item && item.jobId === record.jobId
+        && item.employeeId === record.employeeId
+        && (item.status === 'pending' || item.status === 'accepted')
+    );
+    if (existingActive) {
+      return { ok: false, reason: 'duplicate_active', record: normalizeRecord('assignments', existingActive) };
+    }
+
+    normalizedRecords.push(record);
+    affectedJobIds.add(record.jobId);
+  }
+
+  for (const record of normalizedRecords) {
+    assignmentRecords.push(record);
+  }
+
+  for (const jobId of affectedJobIds) {
+    recalculateAssignedToInDb(db, jobId);
+  }
+
+  db.assignments = assignmentRecords;
+  writeLocalDbSync(db);
+
+  return {
+    ok: true,
+    created: normalizedRecords.map((r) => ({ ok: true, created: true, record: normalizeRecord('assignments', r) })),
+  };
+}
+
+function acceptAssignmentLocal(id, respondedAt, responseNote) {
+  const db = readLocalDbSync();
+  const assignments = db.assignments || [];
+
+  const index = assignments.findIndex((item) => item && item.id === id);
+  if (index === -1) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  const current = assignments[index];
+  if (current.status !== 'pending') {
+    return { ok: false, reason: 'invalid_status', record: normalizeRecord('assignments', current) };
+  }
+
+  const next = {
+    ...current,
+    status: 'accepted',
+    respondedAt: respondedAt || new Date().toISOString(),
+    responseNote: responseNote !== undefined ? responseNote : current.responseNote,
+    updatedAt: new Date().toISOString(),
+    version: Number.isInteger(current.version) && current.version > 0 ? current.version + 1 : 1,
+  };
+
+  assignments[index] = next;
+  recalculateAssignedToInDb(db, current.jobId);
+  writeLocalDbSync(db);
+
+  const jobRecord = db.jobs.find((item) => item && item.id === current.jobId);
+  return {
+    ok: true,
+    record: normalizeRecord('assignments', next),
+    job: jobRecord ? normalizeRecord('jobs', jobRecord) : null,
+  };
+}
+
+function rejectAssignmentLocal(id, respondedAt, responseNote) {
+  const db = readLocalDbSync();
+  const assignments = db.assignments || [];
+
+  const index = assignments.findIndex((item) => item && item.id === id);
+  if (index === -1) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  const current = assignments[index];
+  if (current.status !== 'pending') {
+    return { ok: false, reason: 'invalid_status', record: normalizeRecord('assignments', current) };
+  }
+
+  const next = {
+    ...current,
+    status: 'rejected',
+    respondedAt: respondedAt || new Date().toISOString(),
+    responseNote: responseNote !== undefined ? responseNote : current.responseNote,
+    updatedAt: new Date().toISOString(),
+    version: Number.isInteger(current.version) && current.version > 0 ? current.version + 1 : 1,
+  };
+
+  assignments[index] = next;
+  writeLocalDbSync(db);
+
+  return {
+    ok: true,
+    record: normalizeRecord('assignments', next),
+  };
+}
+
+function cancelAssignmentLocal(id) {
+  const db = readLocalDbSync();
+  const assignments = db.assignments || [];
+
+  const index = assignments.findIndex((item) => item && item.id === id);
+  if (index === -1) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  const current = assignments[index];
+  if (current.status !== 'pending' && current.status !== 'accepted') {
+    return { ok: false, reason: 'invalid_status', record: normalizeRecord('assignments', current) };
+  }
+
+  const next = {
+    ...current,
+    status: 'cancelled',
+    updatedAt: new Date().toISOString(),
+    version: Number.isInteger(current.version) && current.version > 0 ? current.version + 1 : 1,
+  };
+
+  assignments[index] = next;
+  recalculateAssignedToInDb(db, current.jobId);
+  writeLocalDbSync(db);
+
+  const jobRecord = db.jobs.find((item) => item && item.id === current.jobId);
+  return {
+    ok: true,
+    record: normalizeRecord('assignments', next),
+    job: jobRecord ? normalizeRecord('jobs', jobRecord) : null,
+  };
+}
+
+async function createAssignments(records) {
+  if (!Array.isArray(records) || records.length === 0) {
+    return { ok: true, created: [] };
+  }
+
+  for (const record of records) {
+    if (!record.jobId || !record.employeeId) {
+      return { ok: false, reason: 'invalid_field' };
+    }
+  }
+
+  const now = new Date().toISOString();
+  const normalizedRecords = records.map((record) => ({
+    id: record.id || newId(),
+    createdAt: record.createdAt || now,
+    updatedAt: record.updatedAt || now,
+    version: 1,
+    jobId: record.jobId,
+    employeeId: record.employeeId,
+    assignedAt: record.assignedAt || now,
+    assignedBy: record.assignedBy || '',
+    status: record.status || 'pending',
+    responseNote: record.responseNote || '',
+  }));
+
+  if (!process.env.VERCEL) {
+    return createAssignmentsLocal(normalizedRecords);
+  }
+
+  const luaResult = parseLuaResult(await runUpstashCommand([
+    'EVAL',
+    LUA_CREATE_ASSIGNMENTS,
+    '2',
+    COLLECTIONS.assignments.key,
+    COLLECTIONS.jobs.key,
+    JSON.stringify(normalizedRecords),
+    now,
+  ]));
+
+  switch (luaResult.result) {
+    case 'ok':
+      return {
+        ok: true,
+        created: luaResult.created.map((r) => normalizeRecord('assignments', r)),
+      };
+    case 'duplicate_active':
+      return {
+        ok: false,
+        reason: 'duplicate_active',
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'invalid_field':
+      return { ok: false, reason: 'invalid_field' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
+async function getAssignment(id) {
+  return getById('assignments', id);
+}
+
+async function listAssignments(options = {}) {
+  const records = await readAll('assignments');
+  return records.filter((record) => {
+    if (options.jobId && record.jobId !== options.jobId) return false;
+    if (options.employeeId && record.employeeId !== options.employeeId) return false;
+    if (options.status && record.status !== options.status) return false;
+    return true;
+  });
+}
+
+async function acceptAssignment(id, respondedAt, responseNote) {
+  if (!process.env.VERCEL) {
+    return acceptAssignmentLocal(id, respondedAt, responseNote);
+  }
+
+  const luaResult = parseLuaResult(await runUpstashCommand([
+    'EVAL',
+    LUA_UPDATE_ASSIGNMENT_STATUS,
+    '2',
+    COLLECTIONS.assignments.key,
+    COLLECTIONS.jobs.key,
+    id,
+    'accepted',
+    respondedAt || '',
+    responseNote !== undefined ? responseNote : '',
+    new Date().toISOString(),
+  ]));
+
+  switch (luaResult.result) {
+    case 'ok':
+      return {
+        ok: true,
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'not_found':
+      return { ok: false, reason: 'not_found' };
+    case 'invalid_status':
+      return {
+        ok: false,
+        reason: 'invalid_status',
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'invalid_field':
+      return { ok: false, reason: 'invalid_field' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
+async function rejectAssignment(id, respondedAt, responseNote) {
+  if (!process.env.VERCEL) {
+    return rejectAssignmentLocal(id, respondedAt, responseNote);
+  }
+
+  const luaResult = parseLuaResult(await runUpstashCommand([
+    'EVAL',
+    LUA_UPDATE_ASSIGNMENT_STATUS,
+    '2',
+    COLLECTIONS.assignments.key,
+    COLLECTIONS.jobs.key,
+    id,
+    'rejected',
+    respondedAt || '',
+    responseNote !== undefined ? responseNote : '',
+    new Date().toISOString(),
+  ]));
+
+  switch (luaResult.result) {
+    case 'ok':
+      return {
+        ok: true,
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'not_found':
+      return { ok: false, reason: 'not_found' };
+    case 'invalid_status':
+      return {
+        ok: false,
+        reason: 'invalid_status',
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'invalid_field':
+      return { ok: false, reason: 'invalid_field' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
+async function cancelAssignment(id) {
+  if (!process.env.VERCEL) {
+    return cancelAssignmentLocal(id);
+  }
+
+  const luaResult = parseLuaResult(await runUpstashCommand([
+    'EVAL',
+    LUA_UPDATE_ASSIGNMENT_STATUS,
+    '2',
+    COLLECTIONS.assignments.key,
+    COLLECTIONS.jobs.key,
+    id,
+    'cancelled',
+    '',
+    '',
+    new Date().toISOString(),
+  ]));
+
+  switch (luaResult.result) {
+    case 'ok':
+      return {
+        ok: true,
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'not_found':
+      return { ok: false, reason: 'not_found' };
+    case 'invalid_status':
+      return {
+        ok: false,
+        reason: 'invalid_status',
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'invalid_field':
+      return { ok: false, reason: 'invalid_field' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
+async function recalculateAssignedTo(jobId) {
+  if (!process.env.VERCEL) {
+    const db = readLocalDbSync();
+    return recalculateAssignedToInDb(db, jobId);
+  }
+
+  const assignments = await readAll('assignments');
+  const accepted = assignments
+    .filter((item) => item && item.jobId === jobId && item.status === 'accepted')
+    .sort((a, b) => {
+      const atA = a.assignedAt || '';
+      const atB = b.assignedAt || '';
+      if (atA !== atB) return atA < atB ? -1 : 1;
+      return (a.id || '') < (b.id || '') ? -1 : 1;
+    });
+  const assignedTo = accepted.length > 0 ? accepted[0].employeeId : '';
+
+  const jobs = await readAll('jobs');
+  const jobIndex = jobs.findIndex((item) => item && item.id === jobId);
+  if (jobIndex === -1) return null;
+
+  const job = jobs[jobIndex];
+  if (job.assignedTo !== assignedTo) {
+    return update('jobs', jobId, () => {
+      const next = { ...job };
+      next.assignedTo = assignedTo;
+      next.updatedAt = new Date().toISOString();
+      next.version = Number.isInteger(next.version) && next.version > 0 ? next.version + 1 : 1;
+      return next;
+    });
+  }
+
+  return normalizeRecord('jobs', job);
+}
+
 module.exports = {
   COLLECTIONS,
   CRM_DATA_FILE,
   claimGenerationLock,
   create,
+  createAssignments,
   createContractJobLease,
   createMany,
   cancelContractJobLease,
   DEFAULT_GENERATION_LOCK_TTL_MS,
+  getAssignment,
   getById,
   isGenerationLockExpired,
+  listAssignments,
   newId,
   normalizeRecord,
   readAll,
   releaseGenerationLock,
+  recalculateAssignedTo,
   sanitizeContract,
   sanitizeEmployee,
   update,
   updateContractLease,
+  acceptAssignment,
+  cancelAssignment,
+  rejectAssignment,
+  redeemInvite,
 };

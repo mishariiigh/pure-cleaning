@@ -6,6 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const crmStore = require('../models/crmStore');
+const { hashPassword } = require('../utils/password');
 
 function readCrmFile() {
   return JSON.parse(fs.readFileSync(crmFile, 'utf8'));
@@ -183,6 +184,7 @@ before(async () => {
     PORT: String(port),
     ADMIN_PASSWORD: 'test-admin-pass-123',
     ADMIN_SESSION_SECRET: 'test-secret-0123456789abcdef',
+    EMPLOYEE_SESSION_SECRET: 'test-employee-secret-0123456789abcdef',
     SMTP_HOST: '',
     SMTP_USER: '',
     SMTP_PASS: '',
@@ -3034,5 +3036,727 @@ test('scheduling edit vs generation locking', async (t) => {
     const stored = await contractRaw(contractId);
     assert.ok(typeof stored.lastGeneratedThrough === 'string', 'lastGeneratedThrough must be set');
     assert.equal(stored.generationLock, undefined, 'Lease must be released after repeat generation');
+  });
+
+  await t.test('Phase C2 Step 2 — assignment storage layer', async (t) => {
+    const store = getTestFileCrmStore();
+
+    function seedDb(employees = [], jobs = [], assignments = []) {
+      const db = readCrmFile();
+      db.employees = employees;
+      db.jobs = jobs;
+      db.assignments = assignments;
+      writeCrmFile(db);
+    }
+
+    function readAssignments() {
+      return readCrmFile().assignments || [];
+    }
+
+    function readJobs() {
+      return readCrmFile().jobs || [];
+    }
+
+    function findJob(jobs, id) {
+      return jobs.find((j) => j && j.id === id);
+    }
+
+    const now = new Date().toISOString();
+    const jobId = 'job-1';
+    const emp1 = 'employee-1';
+    const emp2 = 'employee-2';
+
+    await t.test('1. create a pending assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const result = await store.createAssignments([{
+        jobId,
+        employeeId: emp1,
+        assignedBy: 'admin-1',
+        assignedAt: now,
+      }]);
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.created.length, 1);
+      assert.equal(result.created[0].created, true);
+      assert.equal(result.created[0].record.jobId, jobId);
+      assert.equal(result.created[0].record.employeeId, emp1);
+      assert.equal(result.created[0].record.status, 'pending');
+      assert.equal(result.created[0].record.version, 1);
+
+      const stored = readAssignments();
+      assert.equal(stored.length, 1);
+      assert.equal(stored[0].status, 'pending');
+
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, '', 'pending assignment must not populate assignedTo');
+    });
+
+    await t.test('2. create multiple assignments atomically', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const result = await store.createAssignments([
+        { jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now },
+        { jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now },
+      ]);
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.created.length, 2);
+      assert.equal(result.created.every((c) => c.created), true);
+
+      const stored = readAssignments();
+      assert.equal(stored.length, 2);
+      const statuses = new Set(stored.map((a) => a.status));
+      assert.ok(statuses.has('pending'), 'both should be pending');
+    });
+
+    await t.test('3. reject duplicate active (jobId, employeeId) assignments', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const result = await store.createAssignments([{
+        jobId,
+        employeeId: emp1,
+        assignedBy: 'admin-1',
+        assignedAt: now,
+      }]);
+
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'duplicate_active');
+      assert.equal(result.record.jobId, jobId);
+      assert.equal(result.record.employeeId, emp1);
+
+      const stored = readAssignments();
+      assert.equal(stored.length, 1, 'duplicate must not be created');
+    });
+
+    await t.test('4. permit new assignment after previous was rejected', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'rejected', version: 1 }]
+      );
+
+      const result = await store.createAssignments([{
+        jobId,
+        employeeId: emp1,
+        assignedBy: 'admin-1',
+        assignedAt: now,
+      }]);
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const stored = readAssignments();
+      assert.equal(stored.length, 2, 'rejected assignment must not block new assignment');
+    });
+
+    await t.test('5. permit new assignment after previous was cancelled', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'cancelled', version: 1 }]
+      );
+
+      const result = await store.createAssignments([{
+        jobId,
+        employeeId: emp1,
+        assignedBy: 'admin-1',
+        assignedAt: now,
+      }]);
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const stored = readAssignments();
+      assert.equal(stored.length, 2, 'cancelled assignment must not block new assignment');
+    });
+
+    await t.test('6. accept a pending assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const result = await store.acceptAssignment('assign-1', now, 'accepted note');
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.record.status, 'accepted');
+      assert.equal(result.record.respondedAt, now);
+      assert.equal(result.record.responseNote, 'accepted note');
+
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, emp1, 'accepted assignment must populate assignedTo');
+    });
+
+    await t.test('7. reject a pending assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const result = await store.rejectAssignment('assign-1', now, 'rejected note');
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.record.status, 'rejected');
+      assert.equal(result.record.respondedAt, now);
+      assert.equal(result.record.responseNote, 'rejected note');
+
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, '', 'rejected assignment must not populate assignedTo');
+    });
+
+    await t.test('8. prevent accepting an already rejected assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'rejected', version: 1 }]
+      );
+
+      const result = await store.acceptAssignment('assign-1', now, 'late accept');
+
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'invalid_status');
+
+      const stored = readAssignments();
+      assert.equal(stored[0].status, 'rejected', 'rejected assignment must not change');
+    });
+
+    await t.test('9. prevent rejecting an already accepted assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 }]
+      );
+
+      const result = await store.rejectAssignment('assign-1', now, 'late reject');
+
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'invalid_status');
+
+      const stored = readAssignments();
+      assert.equal(stored[0].status, 'accepted', 'accepted assignment must not change');
+    });
+
+    await t.test('10. cancel a pending assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const result = await store.cancelAssignment('assign-1');
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.record.status, 'cancelled');
+
+      const stored = readAssignments();
+      assert.equal(stored[0].status, 'cancelled');
+    });
+
+    await t.test('11. cancel an accepted assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 }]
+      );
+
+      const result = await store.cancelAssignment('assign-1');
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(result.record.status, 'cancelled');
+
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, '', 'cancelling accepted assignment must clear assignedTo');
+    });
+
+    await t.test('12. preserve another employee accepted assignment when one rejects', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: emp1, version: 1 }],
+        [
+          { id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 },
+          { id: 'assign-2', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 },
+        ]
+      );
+
+      const result = await store.rejectAssignment('assign-2', now, 'declined');
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+
+      const stored = readAssignments();
+      const emp1Assignments = stored.filter((a) => a.employeeId === emp1);
+      assert.equal(emp1Assignments[0].status, 'accepted', 'emp1 accepted assignment must remain');
+
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, emp1, 'assignedTo must still point to emp1');
+    });
+
+    await t.test('13. select earliest accepted employee for jobs.assignedTo', async () => {
+      const earlier = '2027-01-01T00:00:00.000Z';
+      const later = '2027-01-02T00:00:00.000Z';
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: emp1, version: 1 }],
+        [
+          { id: 'assign-1', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: later, status: 'accepted', version: 1 },
+          { id: 'assign-2', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: earlier, status: 'accepted', version: 1 },
+        ]
+      );
+
+      const result = await store.recalculateAssignedTo(jobId);
+
+      assert.equal(result.assignedTo, emp1, 'earliest accepted assignment must win');
+      assert.equal(findJob(readJobs(), jobId).assignedTo, emp1);
+    });
+
+    await t.test('14. clear jobs.assignedTo only when no accepted assignments remain', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: emp1, version: 1 }],
+        [{ id: 'assign-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 }]
+      );
+
+      const result = await store.cancelAssignment('assign-1');
+
+      assert.equal(result.ok, true);
+      assert.equal(findJob(readJobs(), jobId).assignedTo, '', 'assignedTo must be cleared when no accepted remain');
+    });
+
+    await t.test('15. preserve job protection behavior', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'completed', assignedTo: '', version: 1 }],
+        []
+      );
+
+      // Creating an assignment for a completed job is allowed at storage layer
+      // (isJobProtected is a controller concern, not storage)
+      const result = await store.createAssignments([{
+        jobId,
+        employeeId: emp1,
+        assignedBy: 'admin-1',
+        assignedAt: now,
+      }]);
+
+      assert.equal(result.ok, true, JSON.stringify(result));
+
+      // But assignedTo must not be populated for pending assignments
+      const jobs = readJobs();
+      assert.equal(findJob(jobs, jobId).assignedTo, '', 'pending assignment must not populate assignedTo even on protected job');
+
+      // Accepting should still update the projection (assignedTo)
+      const acceptResult = await store.acceptAssignment(result.created[0].record.id, now, 'accept on completed');
+      assert.equal(acceptResult.ok, true);
+      assert.equal(findJob(readJobs(), jobId).assignedTo, emp1, 'projection still updates assignedTo');
+    });
+
+    await t.test('16. concurrent duplicate creation: only one active assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const results = await Promise.all([
+        store.createAssignments([{ jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now }]),
+        store.createAssignments([{ jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now }]),
+      ]);
+
+      const successes = results.filter((r) => r.ok === true);
+      const failures = results.filter((r) => r.ok === false);
+
+      assert.equal(successes.length, 1, `expected exactly one success, got ${successes.length}`);
+      assert.equal(failures.length, 1, `expected exactly one failure`);
+
+      const stored = readAssignments();
+      assert.equal(stored.length, 1, 'only one assignment must exist');
+    });
+
+    await t.test('17. atomic rollback when one record in batch is invalid', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const result = await store.createAssignments([
+        { jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now },
+        { jobId: '', employeeId: emp1, assignedBy: 'admin-1', assignedAt: now }, // invalid: missing jobId
+      ]);
+
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'invalid_field');
+
+      const stored = readAssignments();
+      assert.equal(stored.length, 0, 'invalid batch must not create any assignments');
+    });
+
+    await t.test('18. getAssignment retrieves a stored assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'assign-get', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const result = await store.getAssignment('assign-get');
+      assert.equal(result.id, 'assign-get');
+      assert.equal(result.jobId, jobId);
+      assert.equal(result.employeeId, emp1);
+      assert.equal(result.status, 'pending');
+
+      const missing = await store.getAssignment('nonexistent');
+      assert.equal(missing, null);
+    });
+
+    await t.test('19. listAssignments filters by job, employee, and status', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [
+          { id: 'a1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 },
+          { id: 'a2', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 },
+          { id: 'a3', jobId: 'job-2', employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 },
+        ]
+      );
+
+      const byJob = await store.listAssignments({ jobId });
+      assert.equal(byJob.length, 2, 'two assignments for job-1');
+
+      const byEmp = await store.listAssignments({ employeeId: emp1 });
+      assert.equal(byEmp.length, 2, 'two assignments for employee-1');
+
+      const byStatus = await store.listAssignments({ status: 'accepted' });
+      assert.equal(byStatus.length, 1, 'one accepted assignment');
+
+      const byJobAndStatus = await store.listAssignments({ jobId, status: 'pending' });
+      assert.equal(byJobAndStatus.length, 1, 'one pending assignment for job-1');
+      assert.equal(byJobAndStatus[0].employeeId, emp1);
+    });
+  });
+
+  await t.test('Phase C2 Step 3 — admin assignment API', async (t) => {
+    function seedDb(employees = [], jobs = [], assignments = []) {
+      const db = readCrmFile();
+      db.employees = employees;
+      db.jobs = jobs;
+      db.assignments = assignments;
+      writeCrmFile(db);
+    }
+
+    async function loginAdmin() {
+      const res = await req('POST', '/api/admin/login', { password: 'test-admin-pass-123' });
+      assert.equal(res.status, 200, 'admin login');
+    }
+
+    const jobId = 'job-assign-1';
+    const emp1 = 'emp-assign-1';
+    const emp2 = 'emp-assign-2';
+    const empInactive = 'emp-assign-inactive';
+
+    await t.test('1. Admin successfully assigns one employee', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] });
+      assert.equal(res.status, 201, JSON.stringify(res.json));
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.assignments.length, 1);
+      assert.equal(res.json.assignments[0].jobId, jobId);
+      assert.equal(res.json.assignments[0].employeeId, emp1);
+      assert.equal(res.json.assignments[0].status, 'pending');
+    });
+
+    await t.test('2. Admin successfully assigns multiple employees', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1, emp2] });
+      assert.equal(res.status, 201, JSON.stringify(res.json));
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.assignments.length, 2);
+      const employeeIds = res.json.assignments.map((a) => a.employeeId).sort();
+      assert.deepEqual(employeeIds, [emp1, emp2]);
+      assert.ok(res.json.assignments.every((a) => a.status === 'pending'));
+    });
+
+    await t.test('3. Unauthenticated user cannot assign jobs', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] }, { noCookie: true });
+      assert.equal(res.status, 401);
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('4. Employee session cannot access admin assignment routes', async () => {
+      const passwordHash = hashPassword('employee-pass-123');
+      seedDb(
+        [{ id: emp1, name: 'Employee One', email: 'emp1@example.com', passwordHash, status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const login = await req('POST', '/api/portal/auth/login', { email: 'emp1@example.com', password: 'employee-pass-123' });
+      assert.equal(login.status, 200, 'employee login');
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] });
+      assert.equal(res.status, 401, 'employee session must not access admin route');
+
+      await loginAdmin();
+    });
+
+    await t.test('5. Unknown job returns 404', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [],
+        []
+      );
+
+      const res = await req('POST', '/api/crm/jobs/unknown-job/assign', { employeeIds: [emp1] });
+      assert.equal(res.status, 404);
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('6. Unknown employee is rejected', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: ['unknown-employee'] });
+      assert.equal(res.status, 400, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+      assert.ok(res.json.errors && res.json.errors.employeeIds);
+    });
+
+    await t.test('7. Inactive employee is rejected', async () => {
+      seedDb(
+        [{ id: empInactive, name: 'Inactive Employee', status: 'inactive' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [empInactive] });
+      assert.equal(res.status, 400, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+      assert.ok(res.json.errors && res.json.errors.employeeIds);
+    });
+
+    await t.test('8. Empty employeeIds rejected', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [] });
+      assert.equal(res.status, 400, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+      assert.ok(res.json.errors && res.json.errors.employeeIds);
+    });
+
+    await t.test('9. Invalid employeeIds type rejected', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: 'not-an-array' });
+      assert.equal(res.status, 400, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+      assert.ok(res.json.errors && res.json.errors.employeeIds);
+    });
+
+    await t.test('10. Duplicate IDs in request rejected', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1, emp1] });
+      assert.equal(res.status, 400, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+      assert.ok(res.json.errors && res.json.errors.employeeIds);
+    });
+
+    await t.test('11. Duplicate active assignment returns 409', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'existing-assign', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'pending', version: 1 }]
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] });
+      assert.equal(res.status, 409, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('12. Completed job cannot receive a new assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'completed', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] });
+      assert.equal(res.status, 409, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('13. Cancelled job cannot receive a new assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'cancelled', assignedTo: '', version: 1 }],
+        []
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp1] });
+      assert.equal(res.status, 409, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('14. Admin can list assignment history', async () => {
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [
+          { id: 'a-pending', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 },
+          { id: 'a-accepted', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now, status: 'accepted', version: 1 },
+          { id: 'a-rejected', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'rejected', version: 1 },
+          { id: 'a-cancelled', jobId, employeeId: emp2, assignedBy: 'admin-1', assignedAt: now, status: 'cancelled', version: 1 },
+        ]
+      );
+
+      const res = await req('GET', `/api/crm/jobs/${jobId}/assignments`);
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.count, 4);
+      const statuses = new Set(res.json.assignments.map((a) => a.status));
+      assert.ok(statuses.has('pending'));
+      assert.ok(statuses.has('accepted'));
+      assert.ok(statuses.has('rejected'));
+      assert.ok(statuses.has('cancelled'));
+    });
+
+    await t.test('15. Assignment listing does not expose employee secrets', async () => {
+      const passwordHash = hashPassword('secret-pass');
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', email: 'emp1@example.com', passwordHash, status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'pending', version: 1 }]
+      );
+
+      const res = await req('GET', `/api/crm/jobs/${jobId}/assignments`);
+      assert.equal(res.status, 200);
+      const assignment = res.json.assignments.find((a) => a.employeeId === emp1);
+      assert.ok(assignment, 'assignment found');
+      assert.ok(assignment.employee, 'employee info included');
+      assert.equal(assignment.employee.id, emp1);
+      assert.equal(assignment.employee.name, 'Employee One');
+      assert.equal(assignment.employee.email, 'emp1@example.com');
+      assert.equal(assignment.employee.passwordHash, undefined, 'passwordHash must not be exposed');
+      assert.equal(assignment.employee.inviteTokenHash, undefined, 'inviteTokenHash must not be exposed');
+      assert.equal(assignment.employee.inviteToken, undefined, 'inviteToken must not be exposed');
+      assert.equal(assignment.employee.inviteExpiresAt, undefined, 'inviteExpiresAt must not be exposed');
+    });
+
+    await t.test('16. Admin can cancel a pending assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-pending', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'pending', version: 1 }]
+      );
+
+      const res = await req('POST', '/api/crm/assignments/a-pending/cancel');
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.assignment.status, 'cancelled');
+    });
+
+    await t.test('17. Admin can cancel an accepted assignment', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-accepted', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('POST', '/api/crm/assignments/a-accepted/cancel');
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.assignment.status, 'cancelled');
+    });
+
+    await t.test('18. Invalid cancellation returns 409', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-rejected', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'rejected', version: 1 }]
+      );
+
+      const res = await req('POST', '/api/crm/assignments/a-rejected/cancel');
+      assert.equal(res.status, 409, JSON.stringify(res.json));
+      assert.equal(res.json.ok, false);
+    });
+
+    await t.test('19. Reassignment after rejection works', async () => {
+      const store = getTestFileCrmStore();
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-old', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'rejected', version: 1 }]
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp2] });
+      assert.equal(res.status, 201, JSON.stringify(res.json));
+      assert.equal(res.json.assignments.length, 1);
+      assert.equal(res.json.assignments[0].employeeId, emp2);
+    });
+
+    await t.test('20. Reassignment after cancellation works', async () => {
+      const store = getTestFileCrmStore();
+      const now = new Date().toISOString();
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-old', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: now, status: 'cancelled', version: 1 }]
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [emp2] });
+      assert.equal(res.status, 201, JSON.stringify(res.json));
+      assert.equal(res.json.assignments.length, 1);
+      assert.equal(res.json.assignments[0].employeeId, emp2);
+    });
+
+    await t.test('21. Existing CRM routes and authorization still pass', async () => {
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      assert.equal(res.json.ok, true);
+      assert.ok(Array.isArray(res.json.jobs));
+    });
   });
 });

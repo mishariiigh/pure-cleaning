@@ -258,19 +258,28 @@ async function updateEmployeeStatus(req, res) {
 }
 
 // One-time, expiring invitation. The raw token is shown to the admin exactly
-// once and only its SHA-256 hash is persisted.
+// once and only its SHA-256 hash is persisted. Generating an invitation never
+// touches the stored password hash, so an existing password is never silently
+// overwritten by ordinary invitation generation.
 async function inviteEmployee(req, res) {
   try {
     const token = newInviteToken();
+    const now = Date.now();
     const invitedAt = new Date().toISOString();
-    const inviteExpiresAt = new Date(Date.now() + INVITE_TTL_MS).toISOString();
-    const updated = await crmStore.update('employees', req.params.id, (current) => ({
-      ...current,
-      inviteTokenHash: hashToken(token),
-      invitedAt,
-      inviteExpiresAt,
-      updatedAt: invitedAt,
-    }));
+    const inviteExpiresAt = now + INVITE_TTL_MS;
+    const updated = await crmStore.update('employees', req.params.id, (current) => {
+      if (current.passwordHash) {
+        throw codedError(409, 'This employee already has a password. Use the explicit password-reset operation instead.');
+      }
+      return {
+        ...current,
+        inviteTokenHash: hashToken(token),
+        invitePurpose: 'onboarding',
+        invitedAt,
+        inviteExpiresAt,
+        updatedAt: invitedAt,
+      };
+    });
     if (!updated) return res.status(404).json({ ok: false, error: 'Employee not found.' });
     return res.json({
       ok: true,
@@ -281,6 +290,94 @@ async function inviteEmployee(req, res) {
     });
   } catch (err) {
     return sendError(res, err, 'Unable to create invitation.');
+  }
+}
+
+// Explicit password-reset invitation. An admin action for employees who already
+// have a password and need to reset it. Invalidates any previous invitation.
+async function resetEmployeePassword(req, res) {
+  try {
+    const token = newInviteToken();
+    const now = Date.now();
+    const invitedAt = new Date().toISOString();
+    const inviteExpiresAt = now + INVITE_TTL_MS;
+    const updated = await crmStore.update('employees', req.params.id, (current) => {
+      if (!current.passwordHash) {
+        throw codedError(409, 'This employee has no password to reset. Use an ordinary invitation instead.');
+      }
+      return {
+        ...current,
+        inviteTokenHash: hashToken(token),
+        invitePurpose: 'password_reset',
+        invitedAt,
+        inviteExpiresAt,
+        updatedAt: invitedAt,
+      };
+    });
+    if (!updated) return res.status(404).json({ ok: false, error: 'Employee not found.' });
+    return res.json({
+      ok: true,
+      inviteToken: token,
+      inviteExpiresAt,
+      inviteUrl: `${req.appBaseUrl || ''}/employee?invite=${encodeURIComponent(token)}`,
+    });
+  } catch (err) {
+    return sendError(res, err, 'Unable to create password-reset invitation.');
+  }
+}
+
+// Redeem a one-time invitation token and set the employee's password.
+// Atomic: token verification, expiry check, password assignment, and token
+// consumption happen in a single storage operation.
+async function redeemInvite(req, res) {
+  const secret = getEmployeeSessionSecret();
+  if (!secret) {
+    return res.status(503).json({ ok: false, error: 'Employee portal is not configured. Set EMPLOYEE_SESSION_SECRET.' });
+  }
+
+  const inviteToken = String(req.body?.inviteToken || '');
+  const password = String(req.body?.password || '');
+
+  if (!inviteToken || !/^[A-Za-z0-9_-]+$/.test(inviteToken)) {
+    return res.status(400).json({ ok: false, error: 'Invalid invitation token.' });
+  }
+
+  if (!password || password.length < 8) {
+    return res.status(400).json({ ok: false, error: 'Password must be at least 8 characters.' });
+  }
+
+  if (password.length > 200) {
+    return res.status(400).json({ ok: false, error: 'Password must be between 8 and 200 characters.' });
+  }
+
+  try {
+    const tokenHash = hashToken(inviteToken);
+    const passwordHash = hashPassword(password);
+    const result = await crmStore.redeemInvite(tokenHash, passwordHash);
+
+    if (!result.ok) {
+      if (result.reason === 'expired') {
+        return res.status(400).json({ ok: false, error: 'Invitation has expired.' });
+      }
+      if (result.reason === 'not_active') {
+        return res.status(403).json({ ok: false, error: 'This employee account is deactivated.' });
+      }
+      if (result.reason === 'has_password') {
+        return res.status(409).json({ ok: false, error: 'This employee already has a password. Use the explicit password-reset operation instead.' });
+      }
+      if (result.reason === 'no_password') {
+        return res.status(409).json({ ok: false, error: 'This employee has no password to reset. Use an ordinary invitation instead.' });
+      }
+      return res.status(400).json({ ok: false, error: 'Invalid invitation token.' });
+    }
+
+    return res.json({
+      ok: true,
+      message: 'Password created successfully. You can now sign in.',
+      employee: employeeView(result.record),
+    });
+  } catch (err) {
+    return sendError(res, err, 'Unable to redeem invitation.');
   }
 }
 
@@ -344,6 +441,121 @@ async function employeeMe(req, res) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Employee portal assignment endpoints — employee sees only their own records.
+// ---------------------------------------------------------------------------
+
+async function listMyAssignments(req, res) {
+  try {
+    const employeeId = req.employee.id;
+    const assignments = await crmStore.listAssignments({ employeeId });
+    const jobs = await crmStore.readAll('jobs');
+    const jobById = new Map();
+    for (const job of jobs) {
+      jobById.set(job.id, job);
+    }
+
+    const result = assignments.map((a) => {
+      const job = jobById.get(a.jobId);
+      const view = {
+        id: a.id,
+        jobId: a.jobId,
+        status: a.status,
+        assignedAt: a.assignedAt || '',
+        respondedAt: a.respondedAt || '',
+        responseNote: a.responseNote || '',
+        job: null,
+      };
+      if (job) {
+        view.job = {
+          id: job.id,
+          service: job.service || '',
+          serviceAddress: job.serviceAddress || '',
+          scheduledDate: job.scheduledDate || '',
+          startTime: job.startTime || '',
+          estimatedDurationMinutes: job.estimatedDurationMinutes == null ? null : job.estimatedDurationMinutes,
+          instructions: job.instructions || '',
+        };
+      }
+      return view;
+    });
+
+    return res.json({ ok: true, assignments: result, count: result.length });
+  } catch (err) {
+    return sendError(res, err, 'Unable to load assignments.');
+  }
+}
+
+async function acceptMyAssignment(req, res) {
+  const assignmentId = req.params.id;
+  const employeeId = req.employee.id;
+
+  const assignment = await crmStore.getAssignment(assignmentId);
+  if (!assignment) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (String(assignment.employeeId) !== String(employeeId)) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (assignment.status !== 'pending') {
+    return res.status(409).json({ ok: false, error: 'Only pending assignments can be accepted.' });
+  }
+
+  const result = await crmStore.acceptAssignment(assignmentId, new Date().toISOString(), '');
+  if (!result.ok) {
+    if (result.reason === 'not_found') {
+      return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+    }
+    if (result.reason === 'invalid_status') {
+      return res.status(409).json({ ok: false, error: 'Only pending assignments can be accepted.' });
+    }
+    return res.status(500).json({ ok: false, error: 'Unable to accept assignment.' });
+  }
+
+  return res.json({ ok: true, assignment: result.record });
+}
+
+async function rejectMyAssignment(req, res) {
+  const assignmentId = req.params.id;
+  const employeeId = req.employee.id;
+
+  const assignment = await crmStore.getAssignment(assignmentId);
+  if (!assignment) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (String(assignment.employeeId) !== String(employeeId)) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (assignment.status !== 'pending') {
+    return res.status(409).json({ ok: false, error: 'Only pending assignments can be rejected.' });
+  }
+
+  const body = req.body || {};
+  let responseNote = '';
+  if (body.responseNote !== undefined) {
+    if (typeof body.responseNote !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { responseNote: 'responseNote must be text.' } });
+    }
+    responseNote = body.responseNote.trim();
+    if (responseNote.length > 500) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { responseNote: 'Response note is too long (max 500 characters).' } });
+    }
+  }
+
+  const result = await crmStore.rejectAssignment(assignmentId, new Date().toISOString(), responseNote);
+  if (!result.ok) {
+    if (result.reason === 'not_found') {
+      return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+    }
+    if (result.reason === 'invalid_status') {
+      return res.status(409).json({ ok: false, error: 'Only pending assignments can be rejected.' });
+    }
+    return res.status(500).json({ ok: false, error: 'Unable to reject assignment.' });
+  }
+
+  return res.json({ ok: true, assignment: result.record });
+}
+
 module.exports = {
   requireEmployee,
   listEmployees,
@@ -352,7 +564,12 @@ module.exports = {
   updateEmployee,
   updateEmployeeStatus,
   inviteEmployee,
+  resetEmployeePassword,
+  redeemInvite,
   employeeLogin,
   employeeLogout,
   employeeMe,
+  listMyAssignments,
+  acceptMyAssignment,
+  rejectMyAssignment,
 };

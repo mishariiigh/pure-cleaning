@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#123B5D" />
+    <title>Pure Cleaning | Employee Portal</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .portal-header {
+        background: var(--navy);
+        color: #fff;
+        padding: 1.5rem 0;
+      }
+      .portal-header .container {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+      .portal-brand {
+        font-weight: 800;
+        font-size: 1.25rem;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      .portal-brand img { height: 32px; width: auto; }
+      .portal-body { padding: 3rem 0 4rem; }
+      .portal-card {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 2rem;
+        max-width: 480px;
+        margin: 0 auto;
+        box-shadow: var(--shadow-md);
+      }
+      .portal-card h2 {
+        margin: 0 0 0.5rem;
+        color: var(--navy);
+        font-size: 1.5rem;
+      }
+      .portal-card p { color: var(--muted); margin: 0 0 1.5rem; }
+      .portal-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+      .portal-tab {
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 0.75rem 1rem;
+        font: inherit;
+        font-weight: 600;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .portal-tab:hover { color: var(--aqua-dark); }
+      .portal-tab[aria-selected="true"] {
+        color: var(--aqua-dark);
+        border-bottom-color: var(--aqua-dark);
+      }
+      .tab-panel { display: none; }
+      .tab-panel.active { display: block; }
+      .form-group { margin-bottom: 1rem; }
+      .form-group label { display: block; font-weight: 600; color: var(--navy); margin-bottom: 0.4rem; }
+      .form-group input { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 0.8rem; font: inherit; background: var(--gray-bg); color: var(--text); box-sizing: border-box; }
+      .form-group input:focus { outline: none; border-color: var(--aqua-dark); background: var(--white); box-shadow: 0 0 0 4px rgba(53, 185, 208, 0.18); }
+      .form-note { color: var(--muted); font-size: 0.85rem; margin-top: 0.4rem; }
+      .form-status { min-height: 1.5rem; margin: 1rem 0 0; font-weight: 600; }
+      .form-status.success { color: var(--green-dark); }
+      .form-status.error { color: var(--error); }
+      .btn-submit {
+        width: 100%;
+        padding: 0.9rem;
+        border-radius: 12px;
+        border: none;
+        background: var(--aqua);
+        color: var(--navy-dark);
+        font: inherit;
+        font-weight: 800;
+        font-size: 1rem;
+        cursor: pointer;
+        margin-top: 0.5rem;
+      }
+      .btn-submit:hover { background: var(--aqua-hover); }
+      .btn-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+      .btn-link {
+        background: none;
+        border: none;
+        color: var(--aqua-dark);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+      }
+      .btn-link:hover { color: var(--navy); }
+      .profile-panel {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 2rem;
+        max-width: 480px;
+        margin: 0 auto;
+        box-shadow: var(--shadow-md);
+      }
+      .profile-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+      .profile-avatar {
+        width: 56px; height: 56px; border-radius: 50%; background: var(--ice);
+        color: var(--navy-dark); font-weight: 800; font-size: 1.5rem;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .profile-info h2 { margin: 0; color: var(--navy); }
+      .profile-info p { color: var(--muted); margin: 0.15rem 0 0; }
+      .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+      .profile-field { background: var(--gray-bg); border-radius: 10px; padding: 0.8rem; }
+      .profile-field dt { margin: 0 0 0.25rem; font-weight: 700; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+      .profile-field dd { margin: 0; color: var(--text); }
+      .logout-btn {
+        width: 100%;
+        padding: 0.8rem;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--error);
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        margin-top: 1.5rem;
+      }
+      .logout-btn:hover { border-color: var(--error); background: #FEF0EF; }
+      .invite-hint { background: var(--ice); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-bottom: 1.5rem; font-size: 0.9rem; color: var(--muted); }
+      .site-footer { background: var(--navy-dark); color: rgba(255,255,255,0.82); padding: 2rem 0; margin-top: 2rem; }
+      .site-footer .container { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+
+      /* My Jobs styles */
+      .jobs-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+      .jobs-tab {
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        padding: 0.75rem 1rem;
+        font: inherit;
+        font-weight: 600;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .jobs-tab:hover { color: var(--aqua-dark); }
+      .jobs-tab[aria-selected="true"] {
+        color: var(--aqua-dark);
+        border-bottom-color: var(--aqua-dark);
+      }
+      .jobs-panel { display: none; }
+      .jobs-panel.active { display: block; }
+      .jobs-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+      .job-card {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 1.25rem;
+        box-shadow: var(--shadow-md);
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .job-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+      .job-card h3 { margin: 0; font-size: 1.1rem; color: var(--navy); }
+      .job-status-badge {
+        display: inline-block;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .job-status-pending { background: #FFF4DB; color: #8a6d00; }
+      .job-status-accepted { background: #DDF4E4; color: #1b7a3d; }
+      .job-status-rejected { background: #FBE7E7; color: #b03a2e; }
+      .job-status-cancelled { background: #E8E8E8; color: #666; }
+      .job-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; font-size: 0.9rem; color: var(--muted); }
+      .job-meta .meta-item { display: flex; flex-direction: column; gap: 0.2rem; }
+      .job-meta .meta-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+      .job-meta .meta-value { color: var(--text); font-weight: 600; }
+      .job-instructions { margin-top: 0.25rem; padding: 0.75rem; background: var(--gray-bg); border-radius: 8px; font-size: 0.85rem; color: var(--text); }
+      .job-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+      .job-actions .btn-accept {
+        background: var(--green-dark);
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 0.7rem 1.2rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        flex: 1;
+      }
+      .job-actions .btn-accept:hover { background: #1b7a3d; }
+      .job-actions .btn-accept:disabled { opacity: 0.65; cursor: not-allowed; }
+      .job-actions .btn-reject {
+        background: var(--error);
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 0.7rem 1.2rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        flex: 1;
+      }
+      .job-actions .btn-reject:hover { background: #b03a2e; }
+      .job-actions .btn-reject:disabled { opacity: 0.65; cursor: not-allowed; }
+      .jobs-empty { text-align: center; color: var(--muted); padding: 2rem; }
+      .jobs-loading { text-align: center; color: var(--muted); padding: 2rem; }
+      .jobs-error { text-align: center; color: var(--error); padding: 2rem; font-weight: 600; }
+      .response-note { margin-top: 0.5rem; padding: 0.75rem; background: var(--gray-bg); border-radius: 8px; font-size: 0.85rem; color: var(--text); }
+
+      @media (max-width: 640px) {
+        .profile-grid { grid-template-columns: 1fr; }
+        .portal-card { padding: 1.5rem; }
+        .profile-panel { padding: 1.5rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="portal-header">
+      <div class="container">
+        <img class="brand-logo-img" src="logo.svg" alt="Pure Cleaning logo" style="height:40px;width:auto;display:block;" />
+        <span class="portal-brand">Employee Portal</span>
+      </div>
+    </header>
+
+    <div class="portal-body">
+      <div class="container">
+
+        <!-- Invitation setup -->
+        <section id="view-invite" class="tab-panel active portal-card">
+          <h2>Set your password</h2>
+          <p>Create a password to activate your Pure Cleaning employee account.</p>
+          <div class="invite-hint" id="invite-hint" hidden>
+            Accepting invitation for <span id="invite-email"></span>.
+          </div>
+          <form id="invite-form" novalidate>
+            <div class="form-group">
+              <label for="invite-password">New password</label>
+              <input id="invite-password" type="password" required autocomplete="new-password" minlength="8" placeholder="At least 8 characters" />
+              <div class="form-note">Must be at least 8 characters.</div>
+            </div>
+            <div class="form-group">
+              <label for="invite-confirm">Confirm password</label>
+              <input id="invite-confirm" type="password" required autocomplete="new-password" />
+            </div>
+            <div id="invite-status" class="form-status"></div>
+            <button type="submit" class="btn-submit" id="invite-submit">Create password</button>
+          </form>
+          <p style="margin-top:1rem; text-align:center;">
+            Already have a password? <button type="button" class="btn-link" onclick="switchTab('login')">Sign in</button>
+          </p>
+        </section>
+
+        <!-- Login -->
+        <section id="view-login" class="tab-panel portal-card">
+          <h2>Sign in</h2>
+          <p>Enter your email and password to access the employee portal.</p>
+          <form id="login-form" novalidate>
+            <div class="form-group">
+              <label for="login-email">Email</label>
+              <input id="login-email" type="email" required autocomplete="username" placeholder="you@example.com" />
+            </div>
+            <div class="form-group">
+              <label for="login-password">Password</label>
+              <input id="login-password" type="password" required autocomplete="current-password" />
+            </div>
+            <div id="login-status" class="form-status"></div>
+            <button type="submit" class="btn-submit" id="login-submit">Sign in</button>
+          </form>
+          <p style="margin-top:1rem; text-align:center;">
+            Received an invitation link? <button type="button" class="btn-link" onclick="switchTab('invite')">Set your password</button>
+          </p>
+        </section>
+
+        <!-- Authenticated portal -->
+        <section id="view-portal" class="tab-panel profile-panel" hidden>
+          <div class="jobs-tabs">
+            <button type="button" class="jobs-tab" aria-selected="true" data-jobs-tab="profile">Profile</button>
+            <button type="button" class="jobs-tab" data-jobs-tab="jobs">My Jobs</button>
+          </div>
+
+          <!-- Profile tab -->
+          <div id="jobs-panel-profile" class="jobs-panel active">
+            <div class="profile-head">
+              <div class="profile-avatar" id="profile-avatar">?</div>
+              <div class="profile-info">
+                <h2 id="profile-name">Employee</h2>
+                <p id="profile-status" style="color:var(--green-dark);font-weight:700;">Active</p>
+              </div>
+            </div>
+            <div class="profile-grid">
+              <div class="profile-field"><dt>Name</dt><dd id="profile-fullname">—</dd></div>
+              <div class="profile-field"><dt>Email</dt><dd id="profile-email">—</dd></div>
+              <div class="profile-field"><dt>Phone</dt><dd id="profile-phone">—</dd></div>
+              <div class="profile-field"><dt>Available days</dt><dd id="profile-days">—</dd></div>
+              <div class="profile-field"><dt>Account status</dt><dd id="profile-account-status">—</dd></div>
+            </div>
+            <button type="button" class="logout-btn" id="portal-logout">Log out</button>
+            <p style="margin-top:1rem; text-align:center; color:var(--muted); font-size:0.9rem;">
+              Pure Cleaning Employee Portal
+            </p>
+          </div>
+
+          <!-- My Jobs tab -->
+          <div id="jobs-panel-jobs" class="jobs-panel" hidden>
+            <div class="panel-head" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+              <div><h2 style="margin:0;color:var(--navy);font-size:1.5rem;">My Jobs</h2><p style="margin:0;color:var(--muted);font-size:0.9rem;">Your assigned cleaning jobs</p></div>
+              <button type="button" class="btn-link" id="jobs-refresh">Refresh</button>
+            </div>
+            <div id="jobs-loading" class="jobs-loading" hidden>Loading your jobs…</div>
+            <div id="jobs-error" class="jobs-error" hidden></div>
+            <div id="jobs-grid" class="jobs-grid"></div>
+            <div id="jobs-empty" class="jobs-empty" hidden>No jobs assigned yet.</div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p style="margin:0;">© <span id="year"></span> Pure Cleaning. All rights reserved.</p>
+        <a href="/" style="color:var(--aqua);font-weight:600;">Back to website</a>
+      </div>
+    </footer>
+
+    <script>
+      function escapeHtml(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+      function showStatus(el, message, type) {
+        el.textContent = message;
+        el.className = `form-status ${type}`;
+      }
+      function clearStatus(el) { el.textContent = ''; el.className = 'form-status'; }
+      function switchTab(tab) {
+        document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = true; p.classList.remove('active'); });
+        document.querySelectorAll('.portal-tab').forEach((t) => t.setAttribute('aria-selected', 'false'));
+        const panel = document.getElementById('view-' + tab);
+        if (panel) { panel.hidden = false; panel.classList.add('active'); }
+      }
+      async function fetchJson(url, options = {}) {
+        const response = await fetch(url, { credentials: 'same-origin', ...options });
+        let data = {};
+        try { data = await response.json(); } catch {}
+        if (!response.ok) {
+          const error = new Error(data.error || `Request failed (${response.status})`);
+          error.status = response.status;
+          error.data = data;
+          throw error;
+        }
+        return data;
+      }
+      function initials(name) {
+        return (name || '').split(' ').map((p) => p[0]).filter(Boolean).join('').toUpperCase() || '?';
+      }
+      function formatDays(days) {
+        if (!days || !days.length) return '—';
+        const labels = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+        return days.map((d) => labels[d] || d).join(', ');
+      }
+      function formatDateTime(value) {
+        if (!value) return '—';
+        try { return new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return String(value); }
+      }
+      function formatDate(value) {
+        if (!value) return '—';
+        try { return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return String(value); }
+      }
+
+      // Detect invitation token from URL (never log it)
+      const params = new URLSearchParams(window.location.search);
+      const inviteToken = params.get('invite') || '';
+
+      const inviteForm = document.getElementById('invite-form');
+      const loginForm = document.getElementById('login-form');
+      const inviteStatus = document.getElementById('invite-status');
+      const loginStatus = document.getElementById('login-status');
+      const inviteHint = document.getElementById('invite-hint');
+      const inviteEmailEl = document.getElementById('invite-email');
+
+      if (inviteToken) {
+        switchTab('invite');
+        // Clean the token from the URL without a page reload
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } else {
+        switchTab('login');
+      }
+
+      async function checkSession() {
+        try {
+          const data = await fetchJson('/api/portal/me');
+          showPortal(data.employee);
+        } catch (error) {
+          if (error.status === 401 || error.status === 403) {
+            // No valid session: show login or invite form
+            if (inviteToken) switchTab('invite');
+            else switchTab('login');
+          } else {
+            showStatus(loginStatus, error.message || 'Unable to check session.', 'error');
+          }
+        }
+      }
+
+      function showPortal(employee) {
+        document.querySelectorAll('.tab-panel').forEach((p) => { p.hidden = true; p.classList.remove('active'); });
+        document.getElementById('view-portal').hidden = false;
+        document.getElementById('view-portal').classList.add('active');
+        document.getElementById('profile-name').textContent = escapeHtml(employee.firstName + ' ' + employee.lastName);
+        document.getElementById('profile-fullname').textContent = escapeHtml(employee.firstName + ' ' + employee.lastName);
+        document.getElementById('profile-email').textContent = escapeHtml(employee.email);
+        document.getElementById('profile-phone').textContent = escapeHtml(employee.phone || '—');
+        document.getElementById('profile-days').textContent = formatDays(employee.availableDays);
+        document.getElementById('profile-account-status').textContent = escapeHtml(employee.status || '—');
+        document.getElementById('profile-status').textContent = employee.status === 'active' ? 'Active' : 'Deactivated';
+        document.getElementById('profile-status').style.color = employee.status === 'active' ? 'var(--green-dark)' : 'var(--error)';
+        const initial = initials(employee.firstName + ' ' + employee.lastName);
+        document.getElementById('profile-avatar').textContent = initial;
+      }
+
+      // ===== My Jobs =====
+
+      function switchJobsTab(tab) {
+        document.querySelectorAll('.jobs-tab').forEach((t) => { t.setAttribute('aria-selected', 'false'); });
+        document.querySelectorAll('.jobs-panel').forEach((p) => { p.hidden = true; p.classList.remove('active'); });
+        const btn = document.querySelector(`[data-jobs-tab="${tab}"]`);
+        const panel = document.getElementById(`jobs-panel-${tab}`);
+        if (btn) { btn.setAttribute('aria-selected', 'true'); }
+        if (panel) { panel.hidden = false; panel.classList.add('active'); }
+        if (tab === 'jobs') loadJobs();
+      }
+
+      async function loadJobs() {
+        const grid = document.getElementById('jobs-grid');
+        const loading = document.getElementById('jobs-loading');
+        const errorEl = document.getElementById('jobs-error');
+        const empty = document.getElementById('jobs-empty');
+        grid.innerHTML = '';
+        loading.hidden = false;
+        errorEl.hidden = true;
+        empty.hidden = true;
+        try {
+          const data = await fetchJson('/api/portal/assignments');
+          const assignments = data.assignments || [];
+          renderJobs(assignments);
+        } catch (err) {
+          errorEl.textContent = err.message || 'Unable to load jobs.';
+          errorEl.hidden = false;
+        } finally {
+          loading.hidden = true;
+        }
+      }
+
+      function renderJobs(assignments) {
+        const grid = document.getElementById('jobs-grid');
+        const empty = document.getElementById('jobs-empty');
+        if (!assignments || assignments.length === 0) {
+          empty.hidden = false;
+          return;
+        }
+        empty.hidden = true;
+        grid.innerHTML = assignments.map((a) => {
+          const job = a.job || {};
+          const isPending = a.status === 'pending';
+          const isAccepted = a.status === 'accepted';
+          const isRejected = a.status === 'rejected';
+          const isCancelled = a.status === 'cancelled';
+          const statusClass = `job-status-${a.status}`;
+          const assignedAt = a.assignedAt ? formatDateTime(a.assignedAt) : '—';
+          const respondedAt = a.respondedAt ? formatDateTime(a.respondedAt) : '—';
+          const responseNote = a.responseNote ? `<div class="response-note"><strong>Response note:</strong> ${escapeHtml(a.responseNote)}</div>` : '';
+          const instructions = job.instructions ? `<div class="job-instructions">${escapeHtml(job.instructions)}</div>` : '';
+          const duration = job.estimatedDurationMinutes ? `${escapeHtml(job.estimatedDurationMinutes)} minutes` : '—';
+          const scheduled = job.scheduledDate ? `${escapeHtml(formatDate(job.scheduledDate))}${job.startTime ? ` · ${escapeHtml(job.startTime)}` : ''}` : '—';
+          return `
+            <div class="job-card" data-assignment-id="${escapeHtml(a.id)}">
+              <div class="job-card-header">
+                <h3>${escapeHtml(job.service || 'Cleaning job')}</h3>
+                <span class="job-status-badge ${statusClass}">${escapeHtml(a.status)}</span>
+              </div>
+              <div class="job-meta">
+                <div class="meta-item"><span class="meta-label">Address</span><span class="meta-value">${escapeHtml(job.serviceAddress || '—')}</span></div>
+                <div class="meta-item"><span class="meta-label">Scheduled</span><span class="meta-value">${escapeHtml(scheduled)}</span></div>
+                <div class="meta-item"><span class="meta-label">Duration</span><span class="meta-value">${escapeHtml(duration)}</span></div>
+                <div class="meta-item"><span class="meta-label">Assigned</span><span class="meta-value">${escapeHtml(assignedAt)}</span></div>
+              </div>
+              ${instructions}
+              <div style="margin-top:0.5rem;"><span class="meta-label">Response</span><span class="meta-value">${escapeHtml(respondedAt)}</span></div>
+              ${responseNote}
+              <div class="job-actions">
+                ${isPending ? `
+                  <button type="button" class="btn-accept" data-job-accept="${escapeHtml(a.id)}">Accept</button>
+                  <button type="button" class="btn-reject" data-job-reject="${escapeHtml(a.id)}">Reject</button>
+                ` : isAccepted ? `<span style="color:var(--green-dark);font-weight:700;">Accepted</span>` : isRejected ? `<span style="color:var(--error);font-weight:700;">Rejected</span>` : `<span style="color:#666;font-weight:700;">Cancelled</span>`}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      async function handleAccept(assignmentId) {
+        const btn = document.querySelector(`[data-job-accept="${escapeHtml(assignmentId)}"]`);
+        if (btn) btn.disabled = true;
+        try {
+          await fetchJson(`/api/portal/assignments/${encodeURIComponent(assignmentId)}/accept`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+          });
+          loadJobs();
+        } catch (err) {
+          showStatus(document.getElementById('jobs-error'), err.message || 'Unable to accept assignment.', 'error');
+          document.getElementById('jobs-error').hidden = false;
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      async function handleReject(assignmentId) {
+        const btn = document.querySelector(`[data-job-reject="${escapeHtml(assignmentId)}"]`);
+        const note = prompt('Optional response note (max 500 characters):', '');
+        if (note === null) return;
+        if (btn) btn.disabled = true;
+        try {
+          await fetchJson(`/api/portal/assignments/${encodeURIComponent(assignmentId)}/reject`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ responseNote: note || '' }),
+          });
+          loadJobs();
+        } catch (err) {
+          showStatus(document.getElementById('jobs-error'), err.message || 'Unable to reject assignment.', 'error');
+          document.getElementById('jobs-error').hidden = false;
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      // Tab switching for Profile / My Jobs
+      document.querySelectorAll('.jobs-tab').forEach((tab) => {
+        tab.addEventListener('click', () => switchJobsTab(tab.dataset.jobsTab));
+      });
+      document.getElementById('jobs-refresh').addEventListener('click', loadJobs);
+
+      inviteForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const submitBtn = document.getElementById('invite-submit');
+        clearStatus(inviteStatus);
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creating…';
+        try {
+          const password = document.getElementById('invite-password').value;
+          const confirm = document.getElementById('invite-confirm').value;
+          if (password !== confirm) {
+            showStatus(inviteStatus, 'Passwords do not match.', 'error');
+            return;
+          }
+          if (!inviteToken) {
+            showStatus(inviteStatus, 'No invitation token found.', 'error');
+            return;
+          }
+          const data = await fetchJson('/api/portal/auth/redeem-invite', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ inviteToken, password }),
+          });
+          showStatus(inviteStatus, data.message || 'Password created successfully.', 'success');
+          inviteForm.reset();
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create password';
+          setTimeout(() => { switchTab('login'); }, 1200);
+        } catch (error) {
+          showStatus(inviteStatus, error.message || 'Unable to create password.', 'error');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create password';
+        }
+      });
+
+      loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const submitBtn = document.getElementById('login-submit');
+        clearStatus(loginStatus);
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in…';
+        try {
+          const email = document.getElementById('login-email').value.trim().toLowerCase();
+          const password = document.getElementById('login-password').value;
+          if (!email || !password) {
+            showStatus(loginStatus, 'Email and password are required.', 'error');
+            return;
+          }
+          await fetchJson('/api/portal/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          });
+          await checkSession();
+        } catch (error) {
+          showStatus(loginStatus, error.message || 'Incorrect email or password.', 'error');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign in';
+        }
+      });
+
+      document.getElementById('portal-logout').addEventListener('click', async () => {
+        try { await fetchJson('/api/portal/auth/logout', { method: 'POST' }); } catch {}
+        window.location.reload();
+      });
+
+      document.getElementById('year').textContent = new Date().getFullYear();
+      checkSession();
+    </script>
+  </body>
+</html>

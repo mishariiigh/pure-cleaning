@@ -21,6 +21,9 @@ const employeeLoginLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
+  // Allow unrestricted auth attempts in test environments so tests can
+  // exercise redemption and login flows without hitting the production cap.
+  skip: () => process.env.NODE_ENV === 'test',
 });
 
 // --- Admin-managed employee records (guarding happens in routes/crm.js mount) ---
@@ -30,7 +33,13 @@ const employeeLoginLimiter = rateLimit({
 // --- Employee portal auth (public, rate limited) ---
 router.post('/auth/login', employeeLoginLimiter, employees.employeeLogin);
 router.post('/auth/logout', employees.employeeLogout);
+router.post('/auth/redeem-invite', employeeLoginLimiter, employees.redeemInvite);
 router.get('/me', employees.requireEmployee, employees.employeeMe);
+
+// --- Employee portal assignments (requireEmployee) ---
+router.get('/assignments', employees.requireEmployee, employees.listMyAssignments);
+router.post('/assignments/:id/accept', employees.requireEmployee, employees.acceptMyAssignment);
+router.post('/assignments/:id/reject', employees.requireEmployee, employees.rejectMyAssignment);
 
 module.exports = router;
 module.exports.requireAdmin = requireAdmin;

@@ -2682,7 +2682,138 @@ async function generateJobs(req, res) {
   return res.status(response.status).json(response.body);
 }
 
+// ===== Phase C2 Step 3: employee assignments (admin only) =====
+
+async function assignEmployees(req, res) {
+  try {
+    const job = await crmStore.getById('jobs', req.params.id);
+    if (!job) return res.status(404).json({ ok: false, error: 'Job not found.' });
+
+    const jobRecord = crmStore.normalizeRecord('jobs', job);
+    if (jobRecord.status === 'completed' || jobRecord.status === 'cancelled') {
+      return res.status(409).json({ ok: false, error: 'Cannot assign employees to a completed or cancelled job.' });
+    }
+
+    const body = req.body || {};
+    if (!Array.isArray(body.employeeIds)) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: 'employeeIds must be an array.' } });
+    }
+    if (body.employeeIds.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: 'employeeIds must not be empty.' } });
+    }
+
+    const seen = new Set();
+    for (const employeeId of body.employeeIds) {
+      if (typeof employeeId !== 'string') {
+        return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: 'employeeIds must contain strings.' } });
+      }
+      if (seen.has(employeeId)) {
+        return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: 'Duplicate employee IDs in request.' } });
+      }
+      seen.add(employeeId);
+    }
+
+    const employees = await crmStore.readAll('employees');
+    const employeeById = new Map();
+    for (const emp of employees) {
+      employeeById.set(emp.id, emp);
+    }
+    for (const employeeId of body.employeeIds) {
+      const emp = employeeById.get(employeeId);
+      if (!emp) {
+        return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: `Employee ${employeeId} not found.` } });
+      }
+      const empRecord = crmStore.normalizeRecord('employees', emp);
+      if (empRecord.status !== 'active') {
+        return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { employeeIds: `Employee ${employeeId} is not active.` } });
+      }
+    }
+
+    const now = new Date().toISOString();
+    const records = body.employeeIds.map((employeeId) => ({
+      jobId: req.params.id,
+      employeeId,
+      assignedBy: 'admin',
+      assignedAt: now,
+    }));
+
+    const result = await crmStore.createAssignments(records);
+    if (!result.ok) {
+      if (result.reason === 'duplicate_active') {
+        return res.status(409).json({ ok: false, error: 'One or more employees already have an active assignment for this job.', record: result.record });
+      }
+      if (result.reason === 'invalid_field') {
+        return res.status(400).json({ ok: false, error: 'Validation failed.' });
+      }
+      return res.status(500).json({ ok: false, error: 'Unable to create assignments.' });
+    }
+
+    return res.status(201).json({ ok: true, assignments: result.created.map((c) => c.record) });
+  } catch (err) {
+    return sendError(res, err, 'Unable to assign employees.');
+  }
+}
+
+async function listJobAssignments(req, res) {
+  try {
+    const job = await crmStore.getById('jobs', req.params.id);
+    if (!job) return res.status(404).json({ ok: false, error: 'Job not found.' });
+
+    const assignments = await crmStore.listAssignments({ jobId: req.params.id });
+
+    const employees = await crmStore.readAll('employees');
+    const employeeById = new Map();
+    for (const emp of employees) {
+      const view = crmStore.sanitizeEmployee(crmStore.normalizeRecord('employees', emp));
+      const firstName = view.firstName || '';
+      const lastName = view.lastName || '';
+      const fallbackName = view.name || '';
+      const displayName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : fallbackName;
+      employeeById.set(view.id, {
+        id: view.id,
+        name: displayName,
+        email: view.email || '',
+        phone: view.phone || '',
+        status: view.status,
+      });
+    }
+
+    const enriched = assignments.map((a) => {
+      const emp = employeeById.get(a.employeeId);
+      return {
+        ...a,
+        employee: emp || null,
+      };
+    });
+
+    return res.json({ ok: true, assignments: enriched, count: enriched.length });
+  } catch (err) {
+    return sendError(res, err, 'Unable to load assignments.');
+  }
+}
+
+async function cancelAssignment(req, res) {
+  try {
+    const result = await crmStore.cancelAssignment(req.params.id);
+    if (!result.ok) {
+      if (result.reason === 'not_found') {
+        return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+      }
+      if (result.reason === 'invalid_status') {
+        return res.status(409).json({ ok: false, error: 'This assignment cannot be cancelled.' });
+      }
+      return res.status(500).json({ ok: false, error: 'Unable to cancel assignment.' });
+    }
+    return res.json({ ok: true, assignment: result.record });
+  } catch (err) {
+    return sendError(res, err, 'Unable to cancel assignment.');
+  }
+}
+
 module.exports = {
+  assignEmployees,
+  cancelAssignment,
+  listJobAssignments,
   createCustomer,
   createJob,
   createLead,
