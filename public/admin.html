@@ -444,6 +444,11 @@
       function addDays(date, days) { const copy = new Date(date); copy.setDate(copy.getDate() + days); return copy; }
       function formatDate(value) { if (!value) return '—'; const d = String(value).length === 10 ? parseDateOnly(value) : new Date(value); return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(); }
       function formatDateTime(value) { if (!value) return '—'; const d = new Date(value); return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(); }
+      function formatDays(days) {
+        if (!days || !Array.isArray(days) || days.length === 0) return '—';
+        const labels = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+        return days.map((d) => labels[d] || d).join(', ');
+      }
       function money(value) { const n = Number(value || 0); return `$${n.toFixed(2)}`; }
       function statusLabel(status) {
         const labels = {
@@ -2018,8 +2023,8 @@
               </div>
               <div id="assign-status" class="form-status" style="margin-top:.5rem; min-height:1.4rem;"></div>
               <div style="margin-top:.75rem; display:flex; gap:.6rem;">
-                <button type="button" class="btn small primary" data-assign-submit>Assign selected</button>
-                <button type="button" class="btn small ghost" data-assign-hide>Hide</button>
+                <button type="button" class="btn small primary" data-assign-submit="1">Assign selected</button>
+                <button type="button" class="btn small ghost" data-assign-hide="1">Hide</button>
               </div>
             </div>
           `;
