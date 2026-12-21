@@ -469,6 +469,47 @@ test('Phase C1 — employee onboarding and portal', async (t) => {
     assert.ok(!res.json.employee.invitedAt, 'invitedAt must not leak');
   });
 
+  await t.test('creating an employee with a password shorter than 8 characters returns 400', async () => {
+    const shortPw = '1234567';
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Short', lastName: 'Pw', email: 'shortpw2@example.com',
+      password: shortPw,
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+    assert.ok(res.json.errors && res.json.errors.password, 'password validation error must be present');
+    assert.equal(res.json.errors.password, 'Password must be at least 8 characters.');
+  });
+
+  await t.test('short password creation leaves no employee record behind', async () => {
+    const email = 'shortpw3@example.com';
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Short', lastName: 'Pw3', email,
+      password: 'abc',
+    });
+    assert.equal(res.status, 400);
+
+    const stored = JSON.parse(fs.readFileSync(path.join(tmpDir, 'crm.json'), 'utf8'));
+    assert.ok(!stored.employees.some((e) => e.email === email || e.emailLower === email), 'no employee record left behind');
+  });
+
+  await t.test('creating an employee with a valid password (8+ characters) still succeeds', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Valid', lastName: 'Pw', email: 'validpw@example.com',
+      password: 'ValidPw12345',
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.json));
+    assert.ok(res.json.employee.id, 'employee id must be present');
+  });
+
+  await t.test('creating an employee without a password still succeeds for onboarding', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'No', lastName: 'Pw', email: 'nopw@example.com',
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.json));
+    assert.ok(!res.json.employee.passwordHash, 'passwordHash must not be set when no password supplied');
+  });
+
   await t.test('ordinary invitation generation returns a raw token once', async () => {
     const res = await req('POST', `/api/crm/employees/${inviteeId}/invite`, {});
     assert.equal(res.status, 200, JSON.stringify(res.json));

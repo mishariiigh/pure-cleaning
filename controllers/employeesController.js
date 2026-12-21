@@ -172,6 +172,11 @@ async function createEmployee(req, res) {
       return res.status(400).json({ ok: false, error: 'Validation failed.', errors });
     }
 
+    const suppliedPassword = req.body?.password;
+    if (typeof suppliedPassword === 'string' && suppliedPassword.length > 0 && suppliedPassword.length < 8) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { password: 'Password must be at least 8 characters.' } });
+    }
+
     const emailLower = String(data.email).toLowerCase();
     const now = new Date().toISOString();
     const record = {
