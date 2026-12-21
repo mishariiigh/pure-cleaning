@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const DATA_FILE = path.join(__dirname, '..', 'data', 'submissions.json');
+const DATA_FILE = process.env.SUBMISSIONS_DATA_FILE
+  ? path.resolve(process.env.SUBMISSIONS_DATA_FILE)
+  : path.join(__dirname, '..', 'data', 'submissions.json');
 const UPSTASH_KEY = 'cleaning-company:submissions';
 const UPSTASH_TIMEOUT_MS = 5000;
 const MAX_UPDATE_ATTEMPTS = 5;

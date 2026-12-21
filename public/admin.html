@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pure Cleaning Admin</title>
+    <title>Pure Cleaning Admin CRM</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,423 +23,94 @@
         --text: #172B3A;
         --muted: #4C6878;
         --error: #B42318;
+        --warn: #B54708;
       }
-
       * { box-sizing: border-box; }
-      body {
-        margin: 0;
-        font-family: 'Inter', sans-serif;
-        background: var(--bg);
-        color: var(--text);
-      }
-
-      :focus-visible {
-        outline: 3px solid var(--primary);
-        outline-offset: 2px;
-      }
-
-      .container {
-        width: min(1100px, calc(100% - 2rem));
-        margin: 0 auto;
-      }
-
-      header {
-        background: #123B5D;
-        color: #fff;
-      }
-
-      .topbar {
-        min-height: 78px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-      }
-
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 0.8rem;
-        font-weight: 700;
-      }
-
-      .brand-logo-chip {
-        display: inline-flex;
-        align-items: center;
-        background: #ffffff;
-        border-radius: 12px;
-        padding: 6px 10px;
-        line-height: 0;
-      }
-
-      .brand-logo-chip img {
-        height: 34px;
-        width: auto;
-        display: block;
-      }
-
-      .nav-links {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-      }
-
-      .nav-links a {
-        color: #BFE7F0;
-        text-decoration: none;
-      }
-
-      .logout-button {
-        font: inherit;
-        font-weight: 700;
-        background: transparent;
-        color: #ffffff;
-        border: 1px solid rgba(255, 255, 255, 0.45);
-        border-radius: 10px;
-        padding: 0.5rem 0.9rem;
-        cursor: pointer;
-      }
-
+      body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+      :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+      .container { width: min(1240px, calc(100% - 2rem)); margin: 0 auto; }
+      header { background: #123B5D; color: #fff; }
+      .topbar { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .brand { display: flex; align-items: center; gap: 0.8rem; font-weight: 700; }
+      .brand-logo-chip { display: inline-flex; align-items: center; background: #fff; border-radius: 12px; padding: 6px 10px; line-height: 0; }
+      .brand-logo-chip img { height: 34px; width: auto; display: block; }
+      .nav-links { display: flex; gap: 1rem; align-items: center; }
+      .nav-links a { color: #BFE7F0; text-decoration: none; }
+      .logout-button { font: inherit; font-weight: 700; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.45); border-radius: 10px; padding: .5rem .9rem; cursor: pointer; }
       .logout-button:hover { border-color: var(--aqua); color: var(--aqua); }
-
-      .page {
-        padding: 2rem 0 4rem;
-      }
-
-      /* Summary cards */
-      .summary-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 1rem;
-        margin-bottom: 1.25rem;
-      }
-
-      .summary-card {
-        font: inherit;
-        text-align: left;
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        padding: 1.3rem;
-        box-shadow: 0 12px 26px rgba(18, 59, 93, 0.04);
-        cursor: pointer;
-        color: inherit;
-      }
-
-      .summary-card:hover { border-color: var(--aqua); }
-
-      .summary-card[aria-pressed="true"] {
-        border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(53, 185, 208, 0.25);
-      }
-
-      .summary-card span {
-        display: block;
-        color: var(--muted);
-        margin-bottom: 0.6rem;
-        font-weight: 600;
-      }
-
-      .summary-card strong {
-        font-size: clamp(1.8rem, 3vw, 2.6rem);
-        color: var(--primary-dark);
-      }
-
-      .panel {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 20px;
-        box-shadow: 0 12px 26px rgba(18, 59, 93, 0.04);
-        overflow: hidden;
-      }
-
-      .panel-head {
-        padding: 1.2rem 1.3rem;
-        border-bottom: 1px solid var(--line);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        flex-wrap: wrap;
-      }
-
-      .panel-head h2 {
-        margin: 0;
-        font-size: 1.3rem;
-        color: var(--primary-dark);
-      }
-
-      /* Toolbar */
-      .toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.9rem;
-        align-items: end;
-        padding: 1.1rem 1.3rem;
-        border-bottom: 1px solid var(--line);
-        background: #FBFDFE;
-      }
-
-      .field {
-        display: grid;
-        gap: 0.4rem;
-        font-weight: 600;
-        color: var(--primary-dark);
-        font-size: 0.9rem;
-      }
-
-      .field.grow { flex: 1 1 220px; }
-      .field select, .field input, textarea {
-        padding: 0.65rem 0.8rem;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        font: inherit;
-        font-weight: 400;
-        color: var(--text);
-        background: #fff;
-        width: 100%;
-      }
-
-      .toolbar-actions {
-        display: flex;
-        gap: 0.6rem;
-        flex-wrap: wrap;
-        margin-left: auto;
-      }
-
-      .result-count {
-        padding: 0.7rem 1.3rem;
-        color: var(--muted);
-        font-size: 0.9rem;
-        border-bottom: 1px solid var(--line);
-      }
-
-      /* Dashboard message + undo */
-      .dashboard-message {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-        padding: 0.85rem 1.3rem;
-        font-weight: 600;
-        border-bottom: 1px solid var(--line);
-      }
-
-      .dashboard-message.success { background: #EAF7EE; color: var(--green-dark); }
-      .dashboard-message.error { background: #FDECEA; color: var(--error); }
-
-      .load-error {
-        display: flex;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-        padding: 1rem 1.3rem;
-        background: #FDECEA;
-        color: var(--error);
-        font-weight: 600;
-        border-bottom: 1px solid var(--line);
-      }
-
-      /* Buttons */
-      .btn {
-        font: inherit;
-        font-weight: 700;
-        font-size: 0.85rem;
-        padding: 0.5rem 0.8rem;
-        border-radius: 10px;
-        border: 1px solid var(--line);
-        background: #ffffff;
-        color: var(--primary-dark);
-        cursor: pointer;
-        white-space: nowrap;
-      }
-
-      .btn:hover:not(:disabled) { border-color: var(--aqua); }
-      .btn.primary { background: var(--aqua); color: var(--navy-dark); border-color: transparent; }
-      .btn.success { background: #E2F4EB; color: var(--green-dark); border-color: #BFE6D2; }
-      .btn.danger { background: #ffffff; color: var(--error); border-color: #F3C2BB; }
-      .btn.danger-solid { background: var(--error); color: #ffffff; border-color: transparent; }
-      .btn.ghost { background: var(--bg); }
-      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-      /* Status badges */
-      .status-badge {
-        display: inline-block;
-        padding: 0.35rem 0.7rem;
-        border-radius: 999px;
-        border: 1px solid transparent;
-        font-weight: 700;
-        font-size: 0.82rem;
-        white-space: nowrap;
-      }
-
-      .status-new { background: var(--ice); color: var(--navy-dark); border-color: #BFE3EE; }
-      .status-accepted { background: #CDEFF5; color: var(--navy-dark); }
-      .status-in_progress { background: #DDF3E9; color: var(--green-dark); }
-      .status-completed { background: var(--green); color: #ffffff; }
-      .status-declined { background: #FDECEA; color: var(--error); }
-      .status-deleted { background: #EDF1F4; color: var(--muted); }
-
-      /* Table */
-      .table-wrap {
-        overflow-x: auto;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-
-      th, td {
-        text-align: left;
-        padding: 1rem 1.3rem;
-        border-bottom: 1px solid var(--line);
-        vertical-align: top;
-      }
-
-      th {
-        background: #f9fbfa;
-        color: var(--muted);
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.08em;
-      }
-
-      .customer-cell strong { color: var(--primary-dark); }
-      .customer-cell small a, .phone-cell a { color: var(--primary); text-decoration: none; }
-      .customer-cell small a:hover, .phone-cell a:hover { text-decoration: underline; }
-
-      .row-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.45rem;
-        min-width: 180px;
-      }
-
-      .empty {
-        padding: 2rem 1.3rem;
-        color: var(--muted);
-        text-align: center;
-      }
-
-      /* Modals */
-      .modal-overlay {
-        position: fixed;
-        inset: 0;
-        background: rgba(12, 44, 71, 0.55);
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
-        padding: 1rem;
-        overflow-y: auto;
-        z-index: 50;
-      }
-
+      .page { padding: 1.5rem 0 4rem; }
+      .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 12px 26px rgba(18,59,93,.04); overflow: hidden; margin-bottom: 1.25rem; }
+      .panel-head { padding: 1.1rem 1.3rem; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+      .panel-head h2 { margin: 0; font-size: 1.25rem; color: var(--primary-dark); }
+      .panel-head p { margin: .25rem 0 0; color: var(--muted); }
+      .btn { font: inherit; font-weight: 700; border-radius: 10px; padding: .55rem .95rem; border: 1px solid var(--line); background: #fff; color: var(--primary-dark); cursor: pointer; text-decoration: none; display: inline-block; }
+      .btn:hover { border-color: var(--aqua); }
+      .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+      .btn.success { background: var(--green); border-color: var(--green); color: #fff; }
+      .btn.danger { color: var(--error); border-color: #F3C6C0; }
+      .btn.ghost { background: transparent; }
+      .btn.small { padding: .35rem .6rem; font-size: .85rem; border-radius: 8px; }
+      .btn[disabled] { opacity: .55; cursor: wait; }
+      .section-nav { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+      .section-btn[aria-pressed="true"] { background: var(--primary-dark); color: #fff; border-color: var(--primary-dark); }
+      .summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+      .summary-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 1.15rem; box-shadow: 0 12px 26px rgba(18,59,93,.04); }
+      .summary-card span { display: block; color: var(--muted); margin-bottom: .5rem; font-weight: 600; font-size: .9rem; }
+      .summary-card strong { font-size: clamp(1.45rem, 2.4vw, 2.1rem); color: var(--primary-dark); }
+      .summary-card small { display: block; color: var(--muted); margin-top: .35rem; }
+      .toolbar { display: flex; flex-wrap: wrap; gap: .8rem; align-items: end; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); background: #FBFDFE; }
+      .field label { display: block; font-weight: 600; margin-bottom: .35rem; font-size: .9rem; }
+      input, select, textarea { font: inherit; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .7rem; background: #fff; color: var(--text); }
+      textarea { min-height: 84px; resize: vertical; }
+      .field { min-width: 160px; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; min-width: 760px; }
+      th, td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { color: var(--muted); font-size: .82rem; text-transform: uppercase; letter-spacing: .02em; background: #FBFDFE; }
+      td small { color: var(--muted); display: block; margin-top: .15rem; }
+      .row-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+      .badge { display: inline-block; padding: .22rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--ice); color: var(--primary-dark); border: 1px solid var(--line); white-space: nowrap; }
+      .st-accepted, .st-completed, .st-paid, .st-converted, .st-confirmed { background: #E7F6EF; color: var(--green-dark); border-color: #BFE6D2; }
+      .st-declined, .st-cancelled, .st-lost, .st-no_show, .st-refunded { background: #FEF0EF; color: var(--error); border-color: #F3C6C0; }
+      .st-sent, .st-scheduled, .st-contacted, .st-qualified, .st-deposit_paid, .st-partially_paid { background: #EAF7FA; color: var(--primary); }
+      .st-in_progress { background: #FFF4E5; color: var(--warn); border-color: #FBE3B8; }
+      .st-expired { background: #F1F4F6; color: var(--muted); }
+      .empty { text-align: center; color: var(--muted); padding: 2rem 1rem; }
+      .message { border-radius: 14px; padding: .9rem 1.1rem; margin-bottom: 1rem; border: 1px solid var(--line); background: var(--ice); }
+      .message.success { background: #EAF7F0; border-color: #BFE6D2; }
+      .message.error { background: #FEF0EF; border-color: #F3C6C0; color: var(--error); }
+      .message.warning { background: #FFF4E5; border-color: #FBE3B8; color: #7A3E06; }
+      .modal-overlay { position: fixed; inset: 0; background: rgba(12,44,71,.55); display: flex; align-items: flex-start; justify-content: center; padding: 1rem; overflow-y: auto; z-index: 50; }
       .modal-overlay[hidden] { display: none; }
-
-      .modal-panel {
-        background: #ffffff;
-        border-radius: 20px;
-        max-width: 640px;
-        width: 100%;
-        padding: 1.8rem;
-        margin: 4vh 0;
-        box-shadow: 0 24px 60px rgba(12, 44, 71, 0.35);
-      }
-
-      .modal-panel h2 {
-        margin: 0 0 0.4rem;
-        color: var(--primary-dark);
-        font-size: 1.4rem;
-      }
-
-      .modal-head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 1rem;
-        margin-bottom: 1rem;
-      }
-
-      .details-grid {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.9rem 1.5rem;
-        margin: 1.2rem 0;
-      }
-
-      .details-grid dt {
-        color: var(--muted);
-        font-size: 0.8rem;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        font-weight: 700;
-      }
-
-      .details-grid dd {
-        margin: 0.15rem 0 0;
-        font-weight: 600;
-        color: var(--text);
-        overflow-wrap: anywhere;
-      }
-
-      .details-message {
-        background: var(--bg);
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        padding: 1rem 1.1rem;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-
-      .details-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.6rem;
-        margin-top: 1.2rem;
-        padding-top: 1.2rem;
-        border-top: 1px solid var(--line);
-      }
-
-      .notes-status {
-        min-height: 1.4rem;
-        margin: 0.5rem 0 0;
-        font-weight: 600;
-        font-size: 0.9rem;
-      }
-
-      .notes-status.success { color: var(--green-dark); }
-      .notes-status.error { color: var(--error); }
-
-      @media (max-width: 760px) {
-        .topbar {
-          flex-direction: column;
-          align-items: flex-start;
-          padding: 1rem 0;
-        }
-        .brand-logo-chip img {
-          height: 28px;
-        }
-        .details-grid {
-          grid-template-columns: 1fr;
-        }
-      }
-
+      .modal-panel { background: #fff; border-radius: 20px; width: min(820px, 100%); padding: 1.4rem; margin: 2rem 0; box-shadow: 0 24px 60px rgba(12,44,71,.25); }
+      .modal-panel.small { width: min(520px, 100%); }
+      .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+      .modal-head h2 { margin: 0; color: var(--primary-dark); font-size: 1.35rem; }
+      .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+      .form-grid .full { grid-column: 1 / -1; }
+      .form-actions, .details-actions { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: flex-end; margin-top: 1.2rem; }
+      .details-actions { justify-content: flex-start; }
+      .form-status { min-height: 1.4rem; color: var(--error); }
+      .details-grid { display: grid; grid-template-columns: 170px 1fr; gap: .45rem 1rem; margin: 1rem 0; }
+      .details-grid dt { color: var(--muted); font-weight: 700; }
+      .details-grid dd { margin: 0; overflow-wrap: anywhere; }
+      .history-list { margin: .4rem 0 1rem; padding-left: 1.2rem; color: var(--muted); }
+      .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(120px, 1fr)); min-width: 840px; }
+      .cal-cell { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 104px; padding: .55rem; }
+      .cal-cell.outside { background: #F8FAFB; color: var(--muted); }
+      .cal-daynum { font-weight: 800; color: var(--primary-dark); margin-bottom: .4rem; }
+      .cal-job { display: block; width: 100%; text-align: left; margin-bottom: .35rem; border: 1px solid var(--line); background: var(--ice); border-radius: 8px; padding: .35rem .45rem; font: inherit; font-size: .78rem; cursor: pointer; }
+      .cal-job.is-completed { opacity: .65; }
+      .cal-job.is-cancelled { opacity: .55; text-decoration: line-through; background: #FEF0EF; }
+      .cal-row { display: flex; gap: .8rem; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+      .muted { color: var(--muted); }
+      .login-panel { padding: 2rem; max-width: 480px; margin: 2rem auto; }
+      @media (max-width: 900px) { .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       @media (max-width: 640px) {
-        .summary-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-        .toolbar-actions {
-          margin-left: 0;
-          width: 100%;
-        }
-        .toolbar-actions .btn { flex: 1; }
-      }
-
-      @media (max-width: 420px) {
-        .summary-grid {
-          grid-template-columns: 1fr;
-        }
+        .form-grid { grid-template-columns: 1fr; }
+        .summary-grid { grid-template-columns: 1fr; }
+        .details-grid { grid-template-columns: 1fr; }
+        .topbar { flex-wrap: wrap; padding: .8rem 0; }
       }
     </style>
   </head>
@@ -447,871 +118,1645 @@
     <header>
       <div class="container topbar">
         <div class="brand">
-          <span class="brand-logo-chip">
-            <img src="logo.svg" alt="Pure Cleaning logo" width="420" height="112" />
-          </span>
-          <span>Pure Cleaning Admin</span>
+          <span class="brand-logo-chip"><img src="logo.svg" alt="Pure Cleaning logo" /></span>
+          <span>Admin CRM</span>
         </div>
-        <nav class="nav-links" aria-label="Admin navigation">
-          <a href="/">Back to site</a>
-          <button id="logout-button" class="logout-button" type="button" hidden>Logout</button>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/">Website</a>
+          <a href="/services">Services</a>
+          <button type="button" class="logout-button" id="logout-button" hidden>Log out</button>
         </nav>
       </div>
     </header>
 
-    <main class="page">
-      <div class="container">
-        <div id="login-panel" class="panel" style="padding:2rem; max-width: 480px; margin: 0 auto; display:none;">
-          <h2 style="margin-top:0;">Admin login</h2>
-          <p style="color: var(--muted); margin-bottom: 1.5rem;">Use the business admin password to manage quote requests.</p>
-          <form id="admin-login-form">
-            <label style="display:grid; gap:0.5rem; margin-bottom:1rem; font-weight:600;">
-              <span>Password</span>
-              <input id="admin-password" type="password" placeholder="Enter admin password" required autocomplete="current-password" style="padding: 0.9rem 1rem; border:1px solid var(--line); border-radius:12px; font:inherit;" />
-            </label>
-            <button type="submit" id="login-button" style="width:100%; background: var(--primary); color:#fff; border:none; border-radius:12px; padding: 0.9rem 1rem; font:inherit; font-weight:700; cursor:pointer;">Login</button>
-            <div id="login-status" style="min-height: 1.5rem; margin-top: 1rem; font-weight: 600; color: var(--muted);" role="status" aria-live="polite"></div>
-          </form>
+    <main class="container page">
+      <section id="login-panel" class="panel login-panel" hidden>
+        <h2 style="color: var(--primary-dark); margin-top:0;">Admin sign in</h2>
+        <p class="muted">Use the business admin password to manage customers, leads, quotes, jobs, and payments.</p>
+        <form id="login-form">
+          <div class="field" style="margin-bottom:1rem;">
+            <label for="admin-password">Admin password</label>
+            <input id="admin-password" type="password" required autocomplete="current-password" />
+          </div>
+          <button type="submit" class="btn primary" id="login-button" style="width:100%;">Login</button>
+          <div id="login-status" style="min-height:1.5rem; margin-top:1rem; font-weight:600;" role="status" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section id="app" hidden>
+        <div class="section-nav" role="group" aria-label="CRM sections">
+          <button type="button" class="btn section-btn" id="nav-overview" data-section="overview" aria-pressed="true">Overview</button>
+          <button type="button" class="btn section-btn" id="nav-leads" data-section="leads" aria-pressed="false">Leads</button>
+          <button type="button" class="btn section-btn" id="nav-quotes" data-section="quotes" aria-pressed="false">Quotes</button>
+          <button type="button" class="btn section-btn" id="nav-jobs" data-section="jobs" aria-pressed="false">Jobs</button>
+          <button type="button" class="btn section-btn" id="nav-customers" data-section="customers" aria-pressed="false">Customers</button>
+          <button type="button" class="btn section-btn" id="nav-calendar" data-section="calendar" aria-pressed="false">Calendar</button>
+          <button type="button" class="btn section-btn" id="nav-payments" data-section="payments" aria-pressed="false">Payments</button>
+          <button type="button" class="btn section-btn" id="nav-contracts" data-section="contracts" aria-pressed="false">Contracts</button>
         </div>
 
-        <div id="admin-content" style="display:none;">
-          <div class="summary-grid" id="summary-grid">
-            <button type="button" class="summary-card" data-status-filter="all" aria-pressed="true">
-              <span>Total Quotes</span>
-              <strong id="count-total">0</strong>
-            </button>
-            <button type="button" class="summary-card" data-status-filter="new" aria-pressed="false">
-              <span>New</span>
-              <strong id="count-new">0</strong>
-            </button>
-            <button type="button" class="summary-card" data-status-filter="accepted" aria-pressed="false">
-              <span>Accepted</span>
-              <strong id="count-accepted">0</strong>
-            </button>
-            <button type="button" class="summary-card" data-status-filter="in_progress" aria-pressed="false">
-              <span>In Progress</span>
-              <strong id="count-in-progress">0</strong>
-            </button>
-            <button type="button" class="summary-card" data-status-filter="completed" aria-pressed="false">
-              <span>Completed</span>
-              <strong id="count-completed">0</strong>
-            </button>
-            <button type="button" class="summary-card" data-status-filter="declined" aria-pressed="false">
-              <span>Declined</span>
-              <strong id="count-declined">0</strong>
-            </button>
-          </div>
+        <div id="dashboard-message" class="message" role="status" aria-live="polite" hidden>
+          <span id="dashboard-message-text"></span>
+        </div>
 
-          <section class="panel" aria-labelledby="quotes-heading">
+        <section id="section-overview" class="crm-section">
+          <div class="panel">
             <div class="panel-head">
-              <h2 id="quotes-heading">Quote requests</h2>
-              <span class="status-badge status-new" id="view-badge">Active quotes</span>
-            </div>
-
-            <div class="toolbar">
-              <label class="field grow">
-                <span>Search by name, email, or phone</span>
-                <input id="search-input" type="search" placeholder="Search quotes…" autocomplete="off" />
-              </label>
-              <label class="field">
-                <span>Status</span>
-                <select id="status-filter">
-                  <option value="all">All statuses</option>
-                  <option value="new">New</option>
-                  <option value="accepted">Accepted</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="completed">Completed</option>
-                  <option value="declined">Declined</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Service</span>
-                <select id="service-filter">
-                  <option value="all">All services</option>
-                  <option value="Residential Cleaning">Residential Cleaning</option>
-                  <option value="Commercial Cleaning">Commercial Cleaning</option>
-                  <option value="Deep Cleaning">Deep Cleaning</option>
-                  <option value="Move In / Move Out">Move In / Move Out</option>
-                  <option value="Recurring Plan">Recurring Plan</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Sort by date</span>
-                <select id="sort-select">
-                  <option value="newest" selected>Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </label>
-              <div class="toolbar-actions">
-                <button type="button" class="btn ghost" id="deleted-toggle" aria-pressed="false">Deleted Quotes (0)</button>
-                <button type="button" class="btn primary" id="export-csv">Export CSV</button>
+              <div><h2>Overview</h2><p>Business pipeline at a glance. Completed-job revenue is kept separate from accepted quote value.</p></div>
+              <div style="display:flex; gap:.6rem; align-items:end; flex-wrap:wrap;">
+                <div class="field"><label for="overview-from">From</label><input id="overview-from" type="date" /></div>
+                <div class="field"><label for="overview-to">To</label><input id="overview-to" type="date" /></div>
+                <button type="button" class="btn" id="overview-apply">Apply</button>
               </div>
             </div>
-
-            <div id="load-error" class="load-error" hidden>
-              <span id="load-error-text">Failed to load quotes.</span>
-              <button type="button" class="btn danger" id="retry-button">Retry</button>
+            <div style="padding:1.25rem;">
+              <div class="summary-grid">
+                <div class="summary-card"><span>New leads</span><strong id="metric-newLeads">0</strong></div>
+                <div class="summary-card"><span>Quotes awaiting response</span><strong id="metric-quotesAwaitingResponse">0</strong></div>
+                <div class="summary-card"><span>Accepted quotes</span><strong id="metric-acceptedQuotes">0</strong><small id="metric-acceptedQuoteValue">Accepted quote value: $0.00</small></div>
+                <div class="summary-card"><span>Upcoming jobs</span><strong id="metric-upcomingJobs">0</strong></div>
+                <div class="summary-card"><span>Jobs in progress</span><strong id="metric-jobsInProgress">0</strong></div>
+                <div class="summary-card"><span>Completed jobs</span><strong id="metric-completedJobs">0</strong><small id="metric-completedRevenue">Completed revenue: $0.00</small></div>
+                <div class="summary-card"><span>Cancelled jobs</span><strong id="metric-cancelledJobs">0</strong></div>
+                <div class="summary-card"><span>Outstanding balances</span><strong id="metric-outstandingBalances">$0.00</strong></div>
+              </div>
+              <h3 style="color:var(--primary-dark); margin:1rem 0 .5rem;">Upcoming jobs</h3>
+              <div id="overview-upcoming" class="muted">No upcoming jobs.</div>
             </div>
+          </div>
+        </section>
 
-            <div id="dashboard-message" class="dashboard-message" role="status" aria-live="polite" hidden>
-              <span id="dashboard-message-text"></span>
-              <button type="button" class="btn ghost" id="undo-button" hidden>Undo</button>
+        <section id="section-leads" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Leads</h2><p>Website enquiries appear here automatically. Phone, SMS, email, referral, returning, and walk-in leads can be created manually.</p></div>
+              <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn ghost" id="export-leads">Export CSV</button>
+                <button type="button" class="btn primary" id="create-lead">New lead</button>
+              </div>
             </div>
-
-            <p class="result-count" id="result-count" aria-live="polite"></p>
-
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Received</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Phone</th>
-                    <th scope="col">Service</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="submission-body"></tbody>
-              </table>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="lead-search">Search</label><input id="lead-search" type="search" placeholder="Name, phone, email, service…" /></div>
+              <div class="field"><label for="lead-source-filter">Source</label><select id="lead-source-filter"><option value="">All sources</option><option value="website">Website</option><option value="phone">Phone</option><option value="sms">SMS</option><option value="email">Email</option><option value="referral">Referral</option><option value="returning_customer">Returning customer</option><option value="walk_in">Walk-in</option><option value="other">Other</option></select></div>
+              <div class="field"><label for="lead-status-filter">Status</label><select id="lead-status-filter"><option value="">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="qualified">Qualified</option><option value="converted">Converted</option><option value="lost">Lost</option><option value="deleted">Deleted website enquiries</option></select></div>
+              <button type="button" class="btn" id="lead-filter-apply">Filter</button>
             </div>
-          </section>
-        </div>
-      </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Lead</th><th>Contact</th><th>Source</th><th>Requested service</th><th>Est. value</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
+              <tbody id="leads-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="section-quotes" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Quotes</h2><p>Independent draft quotes. Nothing is assumed accepted until you mark it accepted.</p></div>
+              <button type="button" class="btn primary" id="create-quote">New quote</button>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="quote-search">Search</label><input id="quote-search" type="search" placeholder="Customer, service, address…" /></div>
+              <div class="field"><label for="quote-status-filter">Status</label><select id="quote-status-filter"><option value="">All statuses</option><option value="draft">Draft</option><option value="sent">Sent</option><option value="accepted">Accepted</option><option value="declined">Declined</option><option value="expired">Expired</option><option value="cancelled">Cancelled</option></select></div>
+              <button type="button" class="btn" id="quote-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Quote</th><th>Customer</th><th>Service</th><th>Estimated price</th><th>Deposit</th><th>Paid / outstanding</th><th>Status</th><th>Expiry</th><th>Actions</th></tr></thead>
+              <tbody id="quotes-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="section-jobs" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Jobs</h2><p>Actual cleaning appointments. Jobs can be created directly or from an accepted quote.</p></div>
+              <button type="button" class="btn primary" id="create-job">New job</button>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="job-search">Search</label><input id="job-search" type="search" placeholder="Customer, service, staff, address…" /></div>
+              <div class="field"><label for="job-status-filter">Status</label><select id="job-status-filter"><option value="">All statuses</option><option value="unscheduled">Unscheduled</option><option value="scheduled">Scheduled</option><option value="confirmed">Confirmed</option><option value="in_progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No Show</option></select></div>
+              <button type="button" class="btn" id="job-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Job</th><th>Customer</th><th>Service</th><th>Schedule</th><th>Assigned</th><th>Final / quoted</th><th>Paid / outstanding</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="jobs-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="section-customers" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Customers</h2><p>Reusable customer records. Matching names are never auto-merged; duplicate phone/email matches produce a warning.</p></div>
+              <button type="button" class="btn primary" id="create-customer">New customer</button>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="customer-search">Search</label><input id="customer-search" type="search" placeholder="Name, phone, email, address…" /></div>
+              <div class="field"><label for="customer-type-filter">Type</label><select id="customer-type-filter"><option value="">All types</option><option value="residential">Residential</option><option value="commercial">Commercial</option></select></div>
+              <button type="button" class="btn" id="customer-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Customer</th><th>Contact</th><th>Type</th><th>Service address</th><th>Updated</th><th>Actions</th></tr></thead>
+              <tbody id="customers-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="section-calendar" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Calendar / Schedule</h2><p>Upcoming appointments. Select a job to open it; completed and cancelled jobs are visually distinguished.</p></div>
+              <div style="display:flex; gap:.4rem; flex-wrap:wrap; align-items:center;">
+                <button type="button" class="btn small cal-mode" data-mode="day">Day</button>
+                <button type="button" class="btn small cal-mode" data-mode="week">Week</button>
+                <button type="button" class="btn small cal-mode" data-mode="month">Month</button>
+                <button type="button" class="btn small" id="cal-prev">‹ Prev</button>
+                <button type="button" class="btn small" id="cal-today">Today</button>
+                <button type="button" class="btn small" id="cal-next">Next ›</button>
+              </div>
+            </div>
+            <div style="padding:0 1.25rem 1rem;"><strong id="calendar-label" style="color:var(--primary-dark);"></strong></div>
+            <div id="calendar-body"></div>
+          </div>
+        </section>
+
+        <section id="section-payments" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Payments</h2><p>Administrative payment tracking only — no payment processing and no card details are stored.</p></div>
+              <button type="button" class="btn primary" id="record-payment">Record payment</button>
+            </div>
+            <div style="padding:1.25rem 1.25rem 0;">
+              <div class="summary-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                <div class="summary-card"><span>Outstanding balances</span><strong id="payment-outstanding">$0.00</strong></div>
+                <div class="summary-card"><span>Completed-job revenue</span><strong id="payment-revenue">$0.00</strong></div>
+              </div>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Payment</th><th>For</th><th>Customer</th><th>Amount</th><th>Method</th><th>Date</th><th>Reference</th><th>Actions</th></tr></thead>
+              <tbody id="payments-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+
+        <section id="section-contracts" class="crm-section" hidden>
+          <div class="panel">
+            <div class="panel-head">
+              <div><h2>Contracts</h2><p>Commercial service contracts. Active contracts generate recurring cleaning jobs on their scheduled days.</p></div>
+              <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
+                <button type="button" class="btn ghost" id="export-contracts">Export CSV</button>
+                <button type="button" class="btn primary" id="create-contract">New contract</button>
+                <button type="button" class="btn" id="generate-all-contracts">Generate jobs for all active</button>
+              </div>
+            </div>
+            <div class="toolbar">
+              <div class="field" style="flex:1;"><label for="contract-search">Search</label><input id="contract-search" type="search" placeholder="Business, contact, address…" /></div>
+              <div class="field"><label for="contract-status-filter">Status</label><select id="contract-status-filter"><option value="">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+              <button type="button" class="btn" id="contract-filter-apply">Filter</button>
+            </div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Business</th><th>Contact</th><th>Address</th><th>Frequency</th><th>Price</th><th>Schedule</th><th>Status</th><th>Generated jobs</th><th>Actions</th></tr></thead>
+              <tbody id="contracts-body"></tbody>
+            </table></div>
+          </div>
+        </section>
+      </section>
     </main>
 
-    <!-- Quote details modal -->
-    <div id="details-modal" class="modal-overlay" hidden>
-      <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
+    <div id="entity-modal" class="modal-overlay" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="entity-modal-title">
         <div class="modal-head">
-          <div>
-            <h2 id="details-title">Quote Details</h2>
-            <span id="details-badge" class="status-badge status-new">New</span>
+          <h2 id="entity-modal-title">Form</h2>
+          <button type="button" class="btn ghost" id="entity-close">Close</button>
+        </div>
+        <form id="entity-form">
+          <div id="entity-form-body" class="form-grid"></div>
+          <p id="entity-form-status" class="form-status" role="status" aria-live="polite"></p>
+          <div class="form-actions">
+            <button type="button" class="btn ghost" id="entity-cancel">Cancel</button>
+            <button type="submit" class="btn primary" id="entity-submit">Save</button>
           </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="details-modal" class="modal-overlay" hidden>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="details-title">
+        <div class="modal-head">
+          <h2 id="details-title">Details</h2>
+          <span id="details-badge" class="badge"></span>
           <button type="button" class="btn ghost" id="details-close">Close</button>
         </div>
-
-        <dl class="details-grid">
-          <div>
-            <dt>Customer</dt>
-            <dd id="details-name">—</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd><a id="details-email" href="#">—</a></dd>
-          </div>
-          <div>
-            <dt>Phone</dt>
-            <dd><a id="details-phone" href="#">—</a></dd>
-          </div>
-          <div>
-            <dt>Service</dt>
-            <dd id="details-service">—</dd>
-          </div>
-          <div>
-            <dt>Received</dt>
-            <dd id="details-received">—</dd>
-          </div>
-          <div>
-            <dt>Last updated</dt>
-            <dd id="details-updated">—</dd>
-          </div>
-        </dl>
-
-        <h3 style="color: var(--primary-dark); margin: 0 0 0.5rem;">Customer message</h3>
-        <div class="details-message" id="details-message-text">—</div>
-
-        <div style="margin-top: 1.4rem;">
-          <label for="details-notes" style="display:grid; gap:0.5rem; font-weight:600; color: var(--primary-dark);">
-            <span>Internal notes <span style="color: var(--muted); font-weight:400;">(only visible in admin)</span></span>
-            <textarea id="details-notes" rows="4" maxlength="5000" placeholder="Add an internal note about this quote…"></textarea>
-          </label>
-          <p id="notes-status" class="notes-status" role="status" aria-live="polite"></p>
-          <button type="button" class="btn success" id="save-notes">Save Notes</button>
-        </div>
-
-        <div class="details-actions" id="details-actions"></div>
-      </section>
+        <div id="details-body"></div>
+        <div id="details-actions" class="details-actions"></div>
+      </div>
     </div>
 
-    <!-- Confirmation modal -->
     <div id="confirm-modal" class="modal-overlay" hidden>
-      <section class="modal-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" style="max-width: 460px;">
-        <h2 id="confirm-title">Please confirm</h2>
-        <p id="confirm-message" style="color: var(--muted);"></p>
-        <div style="display:flex; gap:0.6rem; flex-wrap:wrap; justify-content:flex-end; margin-top: 1.4rem;">
+      <div class="modal-panel small" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h2 id="confirm-title" style="color:var(--primary-dark); margin-top:0;">Please confirm</h2>
+        <p id="confirm-message" class="muted"></p>
+        <div class="form-actions">
           <button type="button" class="btn ghost" id="confirm-cancel">Cancel</button>
-          <button type="button" class="btn danger-solid" id="confirm-yes">Confirm</button>
+          <button type="button" class="btn primary" id="confirm-yes">Confirm</button>
         </div>
-      </section>
+      </div>
     </div>
+
+    <datalist id="service-options">
+      <option value="Residential Cleaning"></option>
+      <option value="Commercial Cleaning"></option>
+      <option value="Deep Cleaning"></option>
+      <option value="Move In / Move Out"></option>
+      <option value="Recurring Plan"></option>
+    </datalist>
 
     <script>
-      const STATUS_LABELS = {
-        new: 'New',
-        accepted: 'Accepted',
-        in_progress: 'In Progress',
-        completed: 'Completed',
-        declined: 'Declined',
-        deleted: 'Deleted',
+      const state = {
+        section: 'overview',
+        customers: [],
+        leads: [],
+        legacyLeads: [],
+        quotes: [],
+        jobs: [],
+        payments: [],
+        overview: null,
+        calendarMode: 'week',
+        calendarDate: dateToString(new Date()),
+        calendarJobs: [],
+        filteredLeads: [],
+        contracts: [],
       };
-      const ACTION_STATUS = {
-        accept: 'accepted',
-        start: 'in_progress',
-        complete: 'completed',
-        decline: 'declined',
-      };
-      const ACTION_LABELS = {
-        view: 'View Details',
-        accept: 'Accept',
-        start: 'Start Job',
-        complete: 'Mark Completed',
-        decline: 'Decline',
-        delete: 'Delete',
-        restore: 'Restore',
-      };
-      const ACTION_CLASSES = {
-        view: 'ghost',
-        accept: 'primary',
-        start: 'success',
-        complete: 'success',
-        decline: 'danger',
-        delete: 'danger',
-        restore: 'primary',
-      };
-
-      let allQuotes = [];
-      let deletedView = false;
-      let busyId = null;
-      let currentQuoteId = null;
-      let pendingUndo = null;
-      let undoTimer = null;
+      let formContext = null;
+      let detailContext = null;
       let confirmCallback = null;
-      let lastFocusedElement = null;
+      let currentIdempotencyKey = null;
 
-      const $ = (id) => document.getElementById(id);
-
+      function $(id) { return document.getElementById(id); }
       function escapeHtml(value) {
         return String(value == null ? '' : value)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#039;');
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
-
-      function normalizeQuote(quote) {
-        if (!quote || typeof quote !== 'object') return quote;
-        return {
-          ...quote,
-          status: STATUS_LABELS[quote.status] ? quote.status : 'new',
-          notes: typeof quote.notes === 'string' ? quote.notes : '',
+      function dateToString(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+      function parseDateOnly(value) {
+        if (!value) return null;
+        const parts = String(value).slice(0, 10).split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return new Date(value);
+        return new Date(parts[0], parts[1] - 1, parts[2]);
+      }
+      function addDays(date, days) { const copy = new Date(date); copy.setDate(copy.getDate() + days); return copy; }
+      function formatDate(value) { if (!value) return '—'; const d = String(value).length === 10 ? parseDateOnly(value) : new Date(value); return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString(); }
+      function formatDateTime(value) { if (!value) return '—'; const d = new Date(value); return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(); }
+      function money(value) { const n = Number(value || 0); return `$${n.toFixed(2)}`; }
+      function statusLabel(status) {
+        const labels = {
+          new: 'New', contacted: 'Contacted', qualified: 'Qualified', converted: 'Converted', lost: 'Lost',
+          draft: 'Draft', active: 'Active', paused: 'Paused', sent: 'Sent', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', cancelled: 'Cancelled',
+          unscheduled: 'Unscheduled', scheduled: 'Scheduled', confirmed: 'Confirmed', in_progress: 'In Progress',
+          completed: 'Completed', no_show: 'No Show', unpaid: 'Unpaid', deposit_paid: 'Deposit Paid',
+          partially_paid: 'Partially Paid', paid: 'Paid', refunded: 'Refunded', deleted: 'Deleted',
         };
+        return labels[status] || status || '—';
       }
-
-      function formatDate(value) {
-        const date = new Date(value);
-        return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+      function badge(status) { return `<span class="badge st-${escapeHtml(status || '')}">${escapeHtml(statusLabel(status))}</span>`; }
+      function sourceLabel(source) {
+        const labels = { website: 'Website', phone: 'Phone', sms: 'SMS', email: 'Email', referral: 'Referral', returning_customer: 'Returning customer', walk_in: 'Walk-in', other: 'Other' };
+        return labels[source] || source || '—';
       }
-
-      /* ---------- Panels ---------- */
-
-      function showLogin() {
-        $('login-panel').style.display = 'block';
-        $('admin-content').style.display = 'none';
-        $('logout-button').hidden = true;
+      function newIdempotencyKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+        return `key-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
-
-      function showAdmin() {
-        $('login-panel').style.display = 'none';
-        $('admin-content').style.display = 'block';
-        $('logout-button').hidden = false;
-      }
-
-      /* ---------- Network helpers ---------- */
-
       async function fetchJson(url, options = {}) {
         const response = await fetch(url, { credentials: 'same-origin', ...options });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.ok) {
-          const error = new Error(data.error || 'Request failed. Please try again.');
+        if (!response.ok) {
+          const error = new Error(data.error || `Request failed (${response.status})`);
           error.status = response.status;
+          error.data = data;
           throw error;
         }
         return data;
       }
-
-      async function loadQuotes(options = {}) {
-        const silent = Boolean(options.silent);
-        const body = $('submission-body');
-        if (!silent) {
-          body.innerHTML = '<tr><td colspan="6" class="empty">Loading quotes…</td></tr>';
-        }
-        try {
-          const data = await fetchJson('/api/contact');
-          allQuotes = (data.submissions || []).map(normalizeQuote);
-          showAdmin();
-          $('load-error').hidden = true;
-          renderAll();
-        } catch (error) {
-          if (error.status === 401) {
-            showLogin();
-            return;
-          }
-          console.error(error);
-          $('load-error-text').textContent = error.message || 'Failed to load quotes.';
-          $('load-error').hidden = false;
-          if (!allQuotes.length) {
-            body.innerHTML = '<tr><td colspan="6" class="empty">Failed to load quotes. Use Retry above.</td></tr>';
-          }
-        }
-      }
-
-      /* ---------- Filtering / rendering ---------- */
-
-      function getFilteredQuotes() {
-        let list = allQuotes.filter((quote) =>
-          deletedView ? quote.status === 'deleted' : quote.status !== 'deleted'
-        );
-
-        if (!deletedView) {
-          const statusValue = $('status-filter').value;
-          if (statusValue !== 'all') {
-            list = list.filter((quote) => quote.status === statusValue);
-          }
-        }
-
-        const serviceValue = $('service-filter').value;
-        if (serviceValue !== 'all') {
-          list = list.filter((quote) => quote.service === serviceValue);
-        }
-
-        const term = $('search-input').value.trim().toLowerCase();
-        if (term) {
-          list = list.filter((quote) =>
-            [quote.name, quote.email, quote.phone]
-              .map((value) => String(value || '').toLowerCase())
-              .join(' ')
-              .includes(term)
-          );
-        }
-
-        const direction = $('sort-select').value === 'oldest' ? 1 : -1;
-        list.sort((a, b) => direction * (new Date(a.receivedAt) - new Date(b.receivedAt)));
-        return list;
-      }
-
-      function actionsFor(quote) {
-        if (quote.status === 'deleted') return ['view', 'restore'];
-        const actions = ['view'];
-        if (quote.status === 'new') actions.push('accept', 'decline');
-        else if (quote.status === 'accepted') actions.push('start', 'decline');
-        else if (quote.status === 'in_progress') actions.push('complete');
-        actions.push('delete');
-        return actions;
-      }
-
-      function actionButtonsHtml(quote) {
-        return actionsFor(quote)
-          .map(
-            (action) =>
-              `<button type="button" class="btn ${ACTION_CLASSES[action]}" data-action="${action}" data-quote-id="${escapeHtml(quote.id)}">${ACTION_LABELS[action]}</button>`
-          )
-          .join('');
-      }
-
-      function renderSummaries() {
-        const active = allQuotes.filter((quote) => quote.status !== 'deleted');
-        const count = (status) => active.filter((quote) => quote.status === status).length;
-        $('count-total').textContent = active.length;
-        $('count-new').textContent = count('new');
-        $('count-accepted').textContent = count('accepted');
-        $('count-in-progress').textContent = count('in_progress');
-        $('count-completed').textContent = count('completed');
-        $('count-declined').textContent = count('declined');
-        const deletedCount = allQuotes.length - active.length;
-        $('deleted-toggle').textContent = `Deleted Quotes (${deletedCount})`;
-
-        const activeFilter = deletedView ? 'deleted' : $('status-filter').value;
-        document.querySelectorAll('[data-status-filter]').forEach((card) => {
-          card.setAttribute('aria-pressed', String(card.dataset.statusFilter === activeFilter));
-        });
-        $('status-filter').disabled = deletedView;
-        $('view-badge').textContent = deletedView ? `Deleted quotes (${deletedCount})` : 'Active quotes';
-      }
-
-      function renderRows(list) {
-        const body = $('submission-body');
-        if (!list.length) {
-          const message = !allQuotes.length
-            ? 'No quote requests yet. New submissions from the website will appear here.'
-            : deletedView
-              ? 'No deleted quotes.'
-              : 'No quotes match your search or filters.';
-          body.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(message)}</td></tr>`;
-          return;
-        }
-
-        body.innerHTML = list
-          .map((quote) => {
-            const telHref = String(quote.phone || '').replace(/[^\d+]/g, '');
-            return `
-            <tr>
-              <td>${escapeHtml(formatDate(quote.receivedAt))}</td>
-              <td class="customer-cell">
-                <strong>${escapeHtml(quote.name || '—')}</strong><br />
-                <small><a href="mailto:${escapeHtml(quote.email || '')}">${escapeHtml(quote.email || '—')}</a></small>
-              </td>
-              <td class="phone-cell">${quote.phone ? `<a href="tel:${escapeHtml(telHref)}">${escapeHtml(quote.phone)}</a>` : '—'}</td>
-              <td>${escapeHtml(quote.service || '—')}</td>
-              <td><span class="status-badge status-${escapeHtml(quote.status)}">${escapeHtml(STATUS_LABELS[quote.status] || quote.status)}</span></td>
-              <td><div class="row-actions">${actionButtonsHtml(quote)}</div></td>
-            </tr>`;
-          })
-          .join('');
-      }
-
-      function renderAll() {
-        renderSummaries();
-        const list = getFilteredQuotes();
-        $('result-count').textContent = `${list.length} quote${list.length === 1 ? '' : 's'} shown`;
-        renderRows(list);
-      }
-
-      function replaceQuote(updated) {
-        if (!updated || !updated.id) return;
-        const normalized = normalizeQuote(updated);
-        const index = allQuotes.findIndex((quote) => quote.id === normalized.id);
-        if (index === -1) {
-          allQuotes.push(normalized);
-        } else {
-          allQuotes[index] = normalized;
-        }
-      }
-
-      /* ---------- Messages / undo ---------- */
-
-      function showMessage(text, type, undoInfo) {
+      function jsonHeaders(extra = {}) { return { 'Content-Type': 'application/json', ...extra }; }
+      function showMessage(text, type = 'success') {
         const box = $('dashboard-message');
         $('dashboard-message-text').textContent = text;
-        box.className = `dashboard-message ${type}`;
+        box.className = `message ${type}`;
         box.hidden = false;
-        pendingUndo = undoInfo || null;
-        $('undo-button').hidden = !pendingUndo;
-        window.clearTimeout(undoTimer);
-        if (pendingUndo) {
-          undoTimer = window.setTimeout(hideMessage, 10000);
-        }
       }
-
-      function hideMessage() {
-        $('dashboard-message').hidden = true;
-        pendingUndo = null;
-        window.clearTimeout(undoTimer);
+      function hideMessage() { $('dashboard-message').hidden = true; }
+      function showWarnings(warnings, fallback) {
+        if (warnings && warnings.length) showMessage(`${fallback || 'Saved.'} ${warnings.map((w) => (typeof w === 'string' ? w : w.message)).join(' ')}`, 'warning');
+        else showMessage(fallback || 'Saved.', 'success');
       }
+      function customerById(id) { return state.customers.find((c) => c.id === id) || null; }
+      function customerName(id) { const c = customerById(id); return c ? c.name : '—'; }
 
-      async function undoLastAction() {
-        if (!pendingUndo) return;
-        const undo = pendingUndo;
-        hideMessage();
-        try {
-          let data;
-          if (undo.type === 'restore') {
-            data = await fetchJson(`/api/contact/${encodeURIComponent(undo.id)}/restore`, { method: 'POST' });
-          } else {
-            data = await fetchJson(`/api/contact/${encodeURIComponent(undo.id)}/status`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ status: undo.status }),
-            });
-          }
-          replaceQuote(data.quote);
-          renderAll();
-          showMessage('Undone.', 'success');
-        } catch (error) {
-          if (error.status === 401) showLogin();
-          showMessage(error.message || 'Undo failed. Please try again.', 'error');
-          renderAll();
-        }
-      }
-
-      /* ---------- Quote actions ---------- */
-
-      function setButtonsDisabled(quoteId, disabled) {
-        document.querySelectorAll('[data-quote-id]').forEach((button) => {
-          if (button.dataset.quoteId === quoteId) button.disabled = disabled;
-        });
-      }
-
-      async function runAction(quoteId, action) {
-        const quote = allQuotes.find((item) => item.id === quoteId);
-        if (!quote || busyId) return;
-        const prevStatus = quote.status;
-        busyId = quoteId;
-        setButtonsDisabled(quoteId, true);
-        hideMessage();
-
-        try {
-          let data;
-          if (action === 'delete') {
-            data = await fetchJson(`/api/contact/${encodeURIComponent(quoteId)}`, { method: 'DELETE' });
-          } else if (action === 'restore') {
-            data = await fetchJson(`/api/contact/${encodeURIComponent(quoteId)}/restore`, { method: 'POST' });
-          } else if (ACTION_STATUS[action]) {
-            data = await fetchJson(`/api/contact/${encodeURIComponent(quoteId)}/status`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ status: ACTION_STATUS[action] }),
-            });
-          } else {
-            return;
-          }
-
-          replaceQuote(data.quote);
-          if (currentQuoteId === quoteId) closeDetails();
-          renderAll();
-
-          const messages = {
-            accept: 'Quote accepted.',
-            start: 'Job started.',
-            complete: 'Quote marked as completed.',
-            decline: 'Quote declined.',
-            delete: 'Quote deleted. It can be restored from Deleted Quotes.',
-            restore: 'Quote restored.',
-          };
-          let undoInfo = null;
-          if (action === 'delete') undoInfo = { type: 'restore', id: quoteId };
-          else if (action === 'accept' || action === 'decline') undoInfo = { type: 'status', id: quoteId, status: prevStatus };
-          showMessage(messages[action] || 'Quote updated.', 'success', undoInfo);
-        } catch (error) {
-          if (error.status === 401) showLogin();
-          showMessage(error.message || 'Action failed. Please try again.', 'error');
-          renderAll();
-        } finally {
-          busyId = null;
-          setButtonsDisabled(quoteId, false);
-        }
-      }
-
-      function handleAction(quoteId, action) {
-        if (action === 'view') {
-          openDetails(quoteId);
-          return;
-        }
-        const quote = allQuotes.find((item) => item.id === quoteId);
-        if (!quote) return;
-        const name = quote.name || 'this customer';
-
-        if (action === 'decline') {
-          openConfirm(`Decline the quote from ${name}? You can move it back to New later if needed.`, () =>
-            runAction(quoteId, 'decline')
-          );
-          return;
-        }
-        if (action === 'delete') {
-          openConfirm(
-            `Delete the quote from ${name}? It will move to Deleted Quotes and can be restored — the original request is preserved.`,
-            () => runAction(quoteId, 'delete')
-          );
-          return;
-        }
-        runAction(quoteId, action);
-      }
-
-      /* ---------- Details modal ---------- */
-
-      function trapTab(event, panel) {
-        const focusable = [...panel.querySelectorAll('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')].filter(
-          (el) => !el.disabled && el.offsetParent !== null
-        );
-        if (!focusable.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-
-      function openModal(overlayId) {
-        lastFocusedElement = document.activeElement;
-        $(overlayId).hidden = false;
-      }
-
-      function closeModal(overlayId) {
-        $(overlayId).hidden = true;
-        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
-          lastFocusedElement.focus();
-        }
-      }
-
-      function openDetails(quoteId) {
-        const quote = allQuotes.find((item) => item.id === quoteId);
-        if (!quote) return;
-        currentQuoteId = quoteId;
-
-        $('details-title').textContent = `Quote from ${quote.name || 'Customer'}`;
-        const badge = $('details-badge');
-        badge.className = `status-badge status-${quote.status}`;
-        badge.textContent = STATUS_LABELS[quote.status] || quote.status;
-
-        $('details-name').textContent = quote.name || '—';
-        const emailLink = $('details-email');
-        emailLink.textContent = quote.email || '—';
-        emailLink.href = quote.email ? `mailto:${quote.email}` : '#';
-        const phoneLink = $('details-phone');
-        phoneLink.textContent = quote.phone || '—';
-        phoneLink.href = quote.phone ? `tel:${String(quote.phone).replace(/[^\d+]/g, '')}` : '#';
-
-        $('details-service').textContent = quote.service || '—';
-        $('details-received').textContent = formatDate(quote.receivedAt);
-        $('details-updated').textContent = formatDate(quote.updatedAt || quote.receivedAt);
-        $('details-message-text').textContent = quote.message || 'No message provided.';
-        $('details-notes').value = quote.notes || '';
-        const notesStatus = $('notes-status');
-        notesStatus.textContent = '';
-        notesStatus.className = 'notes-status';
-
-        $('details-actions').innerHTML = actionsFor(quote)
-          .filter((action) => action !== 'view')
-          .map(
-            (action) =>
-              `<button type="button" class="btn ${ACTION_CLASSES[action]}" data-action="${action}" data-quote-id="${escapeHtml(quote.id)}">${ACTION_LABELS[action]}</button>`
-          )
-          .join('');
-
-        openModal('details-modal');
-        $('details-close').focus();
-      }
-
-      function closeDetails() {
-        if ($('details-modal').hidden) return;
-        currentQuoteId = null;
-        closeModal('details-modal');
-      }
-
-      async function saveNotes() {
-        if (!currentQuoteId || busyId) return;
-        const quoteId = currentQuoteId;
-        const button = $('save-notes');
-        const status = $('notes-status');
-        button.disabled = true;
-        status.textContent = 'Saving notes…';
-        status.className = 'notes-status';
-        try {
-          const data = await fetchJson(`/api/contact/${encodeURIComponent(quoteId)}/notes`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ notes: $('details-notes').value }),
-          });
-          replaceQuote(data.quote);
-          const updated = allQuotes.find((item) => item.id === quoteId);
-          if (updated) {
-            $('details-notes').value = updated.notes || '';
-            $('details-updated').textContent = formatDate(updated.updatedAt || updated.receivedAt);
-          }
-          status.textContent = 'Notes saved.';
-          status.className = 'notes-status success';
-          renderSummaries();
-        } catch (error) {
-          if (error.status === 401) {
-            closeDetails();
-            showLogin();
-            return;
-          }
-          status.textContent = error.message || 'Failed to save notes.';
-          status.className = 'notes-status error';
-        } finally {
-          button.disabled = false;
-        }
-      }
-
-      /* ---------- Confirm modal ---------- */
-
+      function openModal(id) { $(id).hidden = false; }
+      function closeModal(id) { $(id).hidden = true; }
       function openConfirm(message, onConfirm) {
         $('confirm-message').textContent = message;
         confirmCallback = onConfirm;
         openModal('confirm-modal');
-        $('confirm-cancel').focus();
+      }
+      function closeConfirm() { confirmCallback = null; closeModal('confirm-modal'); }
+
+      function fieldHtml(name, label, options = {}) {
+        const { type = 'text', value = '', required = false, full = false, options: opts = null, step = null, min = null, max = null, list = null, placeholder = '' } = options;
+        const req = required ? ' required' : '';
+        const attrs = `${step ? ` step="${escapeHtml(step)}"` : ''}${min != null ? ` min="${escapeHtml(min)}"` : ''}${max != null ? ` max="${escapeHtml(max)}"` : ''}${list ? ` list="${escapeHtml(list)}"` : ''} placeholder="${escapeHtml(placeholder)}"`;
+        let control;
+        if (type === 'textarea') {
+          control = `<textarea id="field-${escapeHtml(name)}" name="${escapeHtml(name)}"${req}>${escapeHtml(value)}</textarea>`;
+        } else if (type === 'select') {
+          control = `<select id="field-${escapeHtml(name)}" name="${escapeHtml(name)}"${req}>${(opts || []).map((o) => {
+            const val = Array.isArray(o) ? o[0] : o.value;
+            const text = Array.isArray(o) ? o[1] : o.label;
+            const selected = (Array.isArray(value) ? value.map(String).includes(String(val)) : String(val) === String(value)) ? ' selected' : '';
+            return `<option value="${escapeHtml(val)}"${selected}>${escapeHtml(text)}</option>`;
+          }).join('')}</select>`;
+        } else {
+          control = `<input id="field-${escapeHtml(name)}" name="${escapeHtml(name)}" type="${escapeHtml(type)}" value="${escapeHtml(value)}"${req} ${attrs} />`;
+        }
+        return `<div class="field ${full ? 'full' : ''}"><label for="field-${escapeHtml(name)}">${escapeHtml(label)}</label>${control}</div>`;
+      }
+      function getField(name) { const el = document.getElementById(`field-${name}`); return el ? el.value.trim() : ''; }
+      function customerOptions(selected = '') {
+        return [['', 'Select customer…'], ...state.customers.map((c) => [c.id, `${c.name || 'Customer'}${c.phone ? ` — ${c.phone}` : ''}${c.email ? ` — ${c.email}` : ''}`])];
+      }
+      function openEntityForm({ title, submitLabel = 'Save', bodyHtml, onSubmit, context = {} }) {
+        $('entity-modal-title').textContent = title;
+        $('entity-form-body').innerHTML = bodyHtml;
+        $('entity-form-status').textContent = '';
+        $('entity-submit').textContent = submitLabel;
+        $('entity-submit').disabled = false;
+        formContext = { onSubmit, context };
+        currentIdempotencyKey = newIdempotencyKey();
+        openModal('entity-modal');
+        const first = $('entity-form-body').querySelector('input, select, textarea');
+        if (first) first.focus();
+      }
+      function closeEntityForm() { formContext = null; closeModal('entity-modal'); }
+
+      function setSection(section) {
+        state.section = section;
+        document.querySelectorAll('.crm-section').forEach((el) => { el.hidden = el.id !== `section-${section}`; });
+        document.querySelectorAll('.section-btn').forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.section === section)));
+        if (section === 'calendar') renderCalendar();
       }
 
-      function closeConfirm() {
-        confirmCallback = null;
-        closeModal('confirm-modal');
+      async function loadAll(options = {}) {
+        const params = new URLSearchParams();
+        const from = $('overview-from') ? $('overview-from').value : '';
+        const to = $('overview-to') ? $('overview-to').value : '';
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        const overviewUrl = params.toString() ? `/api/crm/overview?${params.toString()}` : '/api/crm/overview';
+        const [overview, customers, leads, quotes, jobs, payments, contracts] = await Promise.all([
+          fetchJson(overviewUrl),
+          fetchJson('/api/crm/customers'),
+          fetchJson('/api/crm/leads'),
+          fetchJson('/api/crm/quotes'),
+          fetchJson('/api/crm/jobs'),
+          fetchJson('/api/crm/payments'),
+          fetchJson('/api/crm/contracts'),
+        ]);
+        state.overview = overview;
+        state.customers = customers.customers || [];
+        state.leads = leads.leads || [];
+        state.legacyLeads = leads.legacyLeads || [];
+        state.quotes = quotes.quotes || [];
+        state.jobs = jobs.jobs || [];
+        state.payments = payments.payments || [];
+        state.contracts = contracts.contracts || [];
+        renderOverview();
+        renderCustomers();
+        renderLeads();
+        renderQuotes();
+        renderJobs();
+        renderPayments();
+        renderContracts();
+        if (state.section === 'calendar') renderCalendar();
+        if (!options.silent) hideMessage();
       }
 
-      /* ---------- CSV export ---------- */
-
-      function csvEscape(value) {
-        return `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
+      function renderOverview() {
+        const m = (state.overview && state.overview.metrics) || {};
+        const set = (id, value) => { if ($(id)) $(id).textContent = value; };
+        set('metric-newLeads', m.newLeads || 0);
+        set('metric-quotesAwaitingResponse', m.quotesAwaitingResponse || 0);
+        set('metric-acceptedQuotes', m.acceptedQuotes || 0);
+        set('metric-acceptedQuoteValue', `Accepted quote value: ${money(m.acceptedQuoteValue)}`);
+        set('metric-upcomingJobs', m.upcomingJobs || 0);
+        set('metric-jobsInProgress', m.jobsInProgress || 0);
+        set('metric-completedJobs', m.completedJobs || 0);
+        set('metric-completedRevenue', `Completed revenue: ${money(m.completedRevenue)}`);
+        set('metric-cancelledJobs', m.cancelledJobs || 0);
+        set('metric-outstandingBalances', money(m.outstandingBalances));
+        set('payment-outstanding', money(m.outstandingBalances));
+        set('payment-revenue', money(m.completedRevenue));
+        const upcoming = (state.overview && state.overview.upcomingJobs) || [];
+        $('overview-upcoming').innerHTML = upcoming.length
+          ? upcoming.map((job) => `<div class="cal-row"><strong>${escapeHtml(formatDate(job.scheduledDate))} ${escapeHtml(job.startTime || '')}</strong><span>${escapeHtml(job.customerName || customerName(job.customerId))}</span><span>${escapeHtml(job.service)}</span>${badge(job.status)}<button type="button" class="btn small" data-open-job="${escapeHtml(job.id)}">Open job</button></div>`).join('')
+          : 'No upcoming jobs.';
       }
 
-      function exportCsv() {
-        const rows = getFilteredQuotes();
-        if (!rows.length) {
-          showMessage('No quotes match the current filters to export.', 'error');
+      function filteredCustomers() {
+        const q = $('customer-search').value.trim().toLowerCase();
+        const type = $('customer-type-filter').value;
+        return state.customers.filter((c) => (!type || c.type === type)).filter((c) => !q || [c.name, c.phone, c.email, c.serviceAddress, c.billingAddress, c.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+      }
+      function renderCustomers() {
+        const rows = filteredCustomers();
+        $('customers-body').innerHTML = rows.length ? rows.map((c) => `<tr>
+          <td><strong>${escapeHtml(c.name || 'Customer')}</strong><small>${escapeHtml(c.type)}</small></td>
+          <td>${c.phone ? `<a href="tel:${escapeHtml(c.phone.replace(/[^\d+]/g, ''))}">${escapeHtml(c.phone)}</a>` : '—'}<small>${escapeHtml(c.email || '')}</small></td>
+          <td>${escapeHtml(c.type === 'commercial' ? 'Commercial' : 'Residential')}</td>
+          <td>${escapeHtml(c.serviceAddress || '—')}</td>
+          <td>${escapeHtml(formatDateTime(c.updatedAt || c.createdAt))}</td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-customer-view="${escapeHtml(c.id)}">View</button><button type="button" class="btn small" data-customer-edit="${escapeHtml(c.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="6" class="empty">No customers found.</td></tr>';
+      }
+
+      function leadContactName(lead) { return lead.contactName || `${lead.firstName || ''} ${lead.lastName || ''}`.trim() || '—'; }
+      function filteredLeads() {
+        const q = $('lead-search').value.trim().toLowerCase();
+        const source = $('lead-source-filter').value;
+        const status = $('lead-status-filter').value;
+        const all = [...state.leads, ...state.legacyLeads];
+        return all.filter((lead) => {
+          if (source && lead.source !== source) return false;
+          if (status && lead.status !== status && lead.legacyStatus !== status) return false;
+          if (status === 'deleted' && lead.legacyStatus !== 'deleted') return false;
+          if (q && ![leadContactName(lead), lead.phone, lead.email, lead.requestedService, lead.serviceAddress, lead.message].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+          return true;
+        }).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      }
+      function renderLeads() {
+        const rows = filteredLeads();
+        state.filteredLeads = rows;
+        $('leads-body').innerHTML = rows.length ? rows.map((lead) => {
+          const isLegacy = lead.kind === 'legacy';
+          const statusActions = isLegacy
+            ? `<button type="button" class="btn small primary" data-lead-convert="${escapeHtml(lead.id)}">Convert to lead</button>`
+            : `${lead.status !== 'contacted' ? `<button type="button" class="btn small" data-lead-status="${escapeHtml(lead.id)}" data-status="contacted">Contacted</button>` : ''}
+               ${lead.status !== 'qualified' ? `<button type="button" class="btn small" data-lead-status="${escapeHtml(lead.id)}" data-status="qualified">Qualified</button>` : ''}
+               ${lead.status !== 'lost' ? `<button type="button" class="btn small danger" data-lead-status="${escapeHtml(lead.id)}" data-status="lost">Lost</button>` : ''}`;
+          return `<tr>
+            <td><strong>${escapeHtml(leadContactName(lead))}</strong><small>${isLegacy ? 'Website enquiry (not yet converted)' : (lead.customerId ? escapeHtml(customerName(lead.customerId)) : 'No customer linked')}</small></td>
+            <td>${escapeHtml(lead.phone || '—')}<small>${escapeHtml(lead.email || '')}</small></td>
+            <td>${escapeHtml(sourceLabel(lead.source))}${isLegacy ? '<small>legacy</small>' : ''}</td>
+            <td>${escapeHtml(lead.requestedService || '—')}<small>${escapeHtml(lead.serviceAddress || '')}</small></td>
+            <td>${lead.estimatedValue == null ? '—' : money(lead.estimatedValue)}</td>
+            <td>${badge(lead.status)}${lead.legacyStatus ? `<small>website: ${escapeHtml(lead.legacyStatus)}</small>` : ''}</td>
+            <td>${escapeHtml(formatDateTime(lead.createdAt || lead.receivedAt))}</td>
+            <td><div class="row-actions">
+              <button type="button" class="btn small" data-lead-view="${escapeHtml(lead.id)}">View</button>
+              ${isLegacy ? '' : `<button type="button" class="btn small" data-lead-edit="${escapeHtml(lead.id)}">Edit</button>`}
+              <button type="button" class="btn small" data-lead-customer="${escapeHtml(lead.id)}">Customer</button>
+              <button type="button" class="btn small success" data-lead-quote="${escapeHtml(lead.id)}">Create quote</button>
+              ${statusActions}
+            </div></td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="8" class="empty">No leads found.</td></tr>';
+      }
+
+      function filteredQuotes() {
+        const q = $('quote-search').value.trim().toLowerCase();
+        const status = $('quote-status-filter').value;
+        return state.quotes.filter((quote) => (!status || quote.status === status)).filter((quote) => !q || [quote.service, quote.customerName, customerName(quote.customerId), quote.serviceAddress, quote.description, quote.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+      }
+      function renderQuotes() {
+        const rows = filteredQuotes();
+        $('quotes-body').innerHTML = rows.length ? rows.map((quote) => `<tr>
+          <td><strong>${escapeHtml(quote.service)}</strong><small>${escapeHtml(quote.propertyType || '')}${quote.bedrooms != null ? ` · ${escapeHtml(quote.bedrooms)} bd` : ''}${quote.bathrooms != null ? ` · ${escapeHtml(quote.bathrooms)} ba` : ''}</small></td>
+          <td>${escapeHtml(quote.customerName || customerName(quote.customerId))}</td>
+          <td>${escapeHtml(quote.serviceAddress || '—')}</td>
+          <td>${money(quote.estimatedPrice)}</td>
+          <td>${money(quote.depositAmount)}</td>
+          <td>${money(quote.amountPaid)}<small>outstanding ${money(quote.outstandingBalance)} · ${escapeHtml(statusLabel(quote.paymentStatus))}</small></td>
+          <td>${badge(quote.status)}</td>
+          <td>${escapeHtml(formatDate(quote.expiryDate))}</td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-quote-view="${escapeHtml(quote.id)}">View</button><button type="button" class="btn small" data-quote-edit="${escapeHtml(quote.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="9" class="empty">No quotes found.</td></tr>';
+      }
+
+      function filteredJobs() {
+        const q = $('job-search').value.trim().toLowerCase();
+        const status = $('job-status-filter').value;
+        return state.jobs.filter((job) => (!status || job.status === status)).filter((job) => !q || [job.service, job.customerName, customerName(job.customerId), job.serviceAddress, job.assignedTo, job.instructions, job.notes].some((v) => String(v || '').toLowerCase().includes(q)));
+      }
+      function renderJobs() {
+        const rows = filteredJobs();
+        $('jobs-body').innerHTML = rows.length ? rows.map((job) => `<tr>
+          <td><strong>${escapeHtml(job.service)}</strong><small>${escapeHtml(job.serviceAddress || '')}</small></td>
+          <td>${escapeHtml(job.customerName || customerName(job.customerId))}</td>
+          <td>${escapeHtml(formatDate(job.scheduledDate))}${job.startTime ? `<small>${escapeHtml(job.startTime)}${job.estimatedDurationMinutes ? ` · ${escapeHtml(job.estimatedDurationMinutes)} min` : ''}</small>` : ''}</td>
+          <td>${escapeHtml(job.assignedTo || '—')}</td>
+          <td>${job.finalPrice == null ? '—' : money(job.finalPrice)}<small>quoted ${money(job.quotedAmount)}</small></td>
+          <td>${money(job.amountPaid)}<small>outstanding ${money(job.outstandingBalance)} · ${escapeHtml(statusLabel(job.paymentStatus))}</small></td>
+          <td>${badge(job.status)}</td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-job-view="${escapeHtml(job.id)}">View</button><button type="button" class="btn small" data-job-edit="${escapeHtml(job.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="8" class="empty">No jobs found.</td></tr>';
+      }
+
+      function renderPayments() {
+        const rows = state.payments;
+        $('payments-body').innerHTML = rows.length ? rows.map((p) => `<tr>
+          <td><strong>${p.kind === 'refund' ? 'Refund' : 'Payment'}</strong><small>${escapeHtml(formatDateTime(p.createdAt))}</small></td>
+          <td>${escapeHtml(p.jobLabel || p.quoteLabel || 'Customer payment')}</td>
+          <td>${escapeHtml(p.customerName || customerName(p.customerId))}</td>
+          <td>${p.kind === 'refund' ? '−' : ''}${money(p.amount)}</td>
+          <td>${escapeHtml(p.method)}</td>
+          <td>${escapeHtml(formatDate(p.paymentDate))}</td>
+          <td>${escapeHtml(p.reference || '—')}</td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-payment-view="${escapeHtml(p.id)}">View</button><button type="button" class="btn small" data-payment-edit="${escapeHtml(p.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="8" class="empty">No payments recorded.</td></tr>';
+      }
+
+      function filteredContracts() {
+        const q = $('contract-search').value.trim().toLowerCase();
+        const status = $('contract-status-filter').value;
+        return state.contracts.filter((c) => (!status || c.status === status)).filter((c) => !q || [c.businessName, c.contactName, c.contactPhone, c.contactEmail, c.cleaningAddress, c.billingAddress, c.instructions].some((v) => String(v || '').toLowerCase().includes(q))).sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
+      }
+      function renderContracts() {
+        const rows = filteredContracts();
+        $('contracts-body').innerHTML = rows.length ? rows.map((c) => `<tr>
+          <td><strong>${escapeHtml(c.businessName)}</strong><small>${escapeHtml(c.pricingModel || '—')}</small></td>
+          <td>${escapeHtml(c.contactName)}<small>${escapeHtml(c.contactPhone || '')}<br>${escapeHtml(c.contactEmail || '')}</small></td>
+          <td>${escapeHtml(c.cleaningAddress)}<br><small style="color:var(--muted);">${escapeHtml(c.billingAddress || '—')}</small></td>
+          <td>${escapeHtml(String(c.billingFrequency || 'weekly').charAt(0).toUpperCase() + String(c.billingFrequency || 'weekly').slice(1))}<br>${money(c.priceCents / 100)}</td>
+          <td>${escapeHtml((c.cleaningDays || []).join(', '))}<br><small>${escapeHtml(c.preferredTime || 'any time')}</small></td>
+          <td>${badge(c.status)}</td>
+          <td><span id="contract-job-count-${escapeHtml(c.id)}">—</span></td>
+          <td><div class="row-actions"><button type="button" class="btn small" data-contract-view="${escapeHtml(c.id)}">View</button><button type="button" class="btn small" data-contract-edit="${escapeHtml(c.id)}">Edit</button></div></td>
+        </tr>`).join('') : '<tr><td colspan="9" class="empty">No contracts found.</td></tr>';
+      }
+
+      function calendarRange() {
+        const anchor = parseDateOnly(state.calendarDate);
+        if (state.calendarMode === 'day') return { from: state.calendarDate, to: state.calendarDate, label: formatDate(state.calendarDate) };
+        if (state.calendarMode === 'month') {
+          const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+          const day = (first.getDay() + 6) % 7;
+          const start = addDays(first, -day);
+          const end = addDays(start, 41);
+          return { from: dateToString(start), to: dateToString(end), label: first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), start };
+        }
+        const day = (anchor.getDay() + 6) % 7;
+        const start = addDays(anchor, -day);
+        const end = addDays(start, 6);
+        return { from: dateToString(start), to: dateToString(end), label: `${formatDate(dateToString(start))} – ${formatDate(dateToString(end))}`, start };
+      }
+      async function renderCalendar() {
+        document.querySelectorAll('.cal-mode').forEach((btn) => {
+          const active = btn.dataset.mode === state.calendarMode;
+          btn.classList.toggle('primary', active);
+          btn.setAttribute('aria-pressed', String(active));
+        });
+        const range = calendarRange();
+        $('calendar-label').textContent = range.label;
+        try {
+          const data = await fetchJson(`/api/crm/calendar?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`);
+          state.calendarJobs = data.jobs || [];
+        } catch (error) {
+          $('calendar-body').innerHTML = `<p class="empty">${escapeHtml(error.message)}</p>`;
           return;
         }
-        const header = ['Received', 'Name', 'Email', 'Phone', 'Service', 'Status', 'Message'];
-        const lines = [
-          header.map(csvEscape).join(','),
-          ...rows.map((quote) =>
-            [
-              quote.receivedAt || '',
-              quote.name || '',
-              quote.email || '',
-              quote.phone || '',
-              quote.service || '',
-              STATUS_LABELS[quote.status] || quote.status,
-              quote.message || '',
-            ]
-              .map(csvEscape)
-              .join(',')
-          ),
-        ];
+        const byDate = new Map();
+        state.calendarJobs.forEach((job) => {
+          const key = job.scheduledDate;
+          if (!byDate.has(key)) byDate.set(key, []);
+          byDate.get(key).push(job);
+        });
+        const jobChip = (job) => `<button type="button" class="cal-job is-${escapeHtml(job.status)}" data-open-job="${escapeHtml(job.id)}"><strong>${escapeHtml(job.startTime || '')}</strong> ${escapeHtml(job.service)}<br>${escapeHtml(job.customerName || customerName(job.customerId))} ${badge(job.status)}</button>`;
+        if (state.calendarMode === 'month') {
+          let html = '<div style="overflow-x:auto;"><div class="cal-grid">';
+          const start = range.start;
+          for (let i = 0; i < 42; i++) {
+            const date = addDays(start, i);
+            const key = dateToString(date);
+            const outside = date.getMonth() !== anchorMonth();
+            html += `<div class="cal-cell ${outside ? 'outside' : ''}"><div class="cal-daynum">${date.getDate()}</div>${(byDate.get(key) || []).map(jobChip).join('')}</div>`;
+          }
+          html += '</div></div>';
+          $('calendar-body').innerHTML = html;
+          return;
+        }
+        const dates = [];
+        const start = parseDateOnly(range.from);
+        const end = parseDateOnly(range.to);
+        for (let d = new Date(start); d <= end; d = addDays(d, 1)) dates.push(dateToString(d));
+        $('calendar-body').innerHTML = dates.map((key) => {
+          const jobs = byDate.get(key) || [];
+          return `<div class="cal-row"><strong style="min-width:130px;">${escapeHtml(formatDate(key))}</strong><span>${jobs.length ? jobs.map(jobChip).join('') : '<span class="muted">No jobs</span>'}</span></div>`;
+        }).join('');
+      }
+      function anchorMonth() { return parseDateOnly(state.calendarDate).getMonth(); }
+
+      function detailsList(pairs) {
+        return `<dl class="details-grid">${pairs.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${v == null || v === '' ? '—' : v}</dd>`).join('')}</dl>`;
+      }
+      function historyHtml(history) {
+        if (!history || !history.length) return '<p class="muted">No status history.</p>';
+        return `<ul class="history-list">${history.map((entry) => `<li>${escapeHtml(statusLabel(entry.status))} — ${escapeHtml(formatDateTime(entry.at))}${entry.action ? ` (${escapeHtml(entry.action)})` : ''}</li>`).join('')}</ul>`;
+      }
+      function setDetails(title, status, bodyHtml, actions = []) {
+        $('details-title').textContent = title;
+        const badgeEl = $('details-badge');
+        badgeEl.className = `badge st-${status || ''}`;
+        badgeEl.textContent = statusLabel(status);
+        $('details-body').innerHTML = bodyHtml;
+        $('details-actions').innerHTML = actions.map((a) => `<button type="button" class="btn small ${a.className || ''}" data-detail-action="${escapeHtml(a.action)}">${escapeHtml(a.label)}</button>`).join('');
+        openModal('details-modal');
+      }
+
+      async function openCustomerDetails(id) {
+        const data = await fetchJson(`/api/crm/customers/${encodeURIComponent(id)}`);
+        const c = data.customer;
+        detailContext = { type: 'customer', id };
+        const related = (title, items, kind) => `<h3 style="color:var(--primary-dark);">${escapeHtml(title)}</h3>${items.length ? items.map((item) => `<div class="cal-row"><span>${escapeHtml(item.service || item.requestedService || item.kind || '')}</span>${item.status ? badge(item.status) : ''}<button type="button" class="btn small" data-open-${kind}="${escapeHtml(item.id)}">Open</button></div>`).join('') : '<p class="muted">None.</p>'}`;
+        setDetails(c.name || 'Customer', '', `
+          ${detailsList([['Name', escapeHtml(c.name)], ['Phone', escapeHtml(c.phone)], ['Email', escapeHtml(c.email)], ['Type', escapeHtml(c.type)], ['Service address', escapeHtml(c.serviceAddress)], ['Billing address', escapeHtml(c.billingAddress)], ['Internal notes', escapeHtml(c.notes)], ['Created', escapeHtml(formatDateTime(c.createdAt))], ['Updated', escapeHtml(formatDateTime(c.updatedAt))]])}
+          ${related('Quotes', data.quotes || [], 'quote')}
+          ${related('Jobs', data.jobs || [], 'job')}
+          ${related('Leads', data.leads || [], 'lead')}
+        `, [{ action: 'edit', label: 'Edit customer' }, { action: 'record-payment', label: 'Record payment' }]);
+      }
+
+      async function openLeadDetails(id) {
+        const data = await fetchJson(`/api/crm/leads/${encodeURIComponent(id)}`);
+        const lead = data.lead;
+        detailContext = { type: 'lead', id: lead.id, kind: lead.kind };
+        const isLegacy = lead.kind === 'legacy';
+        const actions = [];
+        if (isLegacy) actions.push({ action: 'convert-lead', label: 'Convert to lead', className: 'primary' });
+        else actions.push({ action: 'edit', label: 'Edit lead' });
+        actions.push({ action: 'customer', label: 'Create / associate customer' });
+        actions.push({ action: 'create-quote', label: 'Create quote', className: 'success' });
+        if (!isLegacy) {
+          if (lead.status !== 'contacted') actions.push({ action: 'status-contacted', label: 'Mark contacted' });
+          if (lead.status !== 'qualified') actions.push({ action: 'status-qualified', label: 'Mark qualified' });
+          if (lead.status !== 'lost') actions.push({ action: 'status-lost', label: 'Mark lost', className: 'danger' });
+        }
+        setDetails(leadContactName(lead), lead.status, `
+          ${detailsList([['Source', escapeHtml(sourceLabel(lead.source))], ['Status', escapeHtml(statusLabel(lead.status))], ['Customer', escapeHtml(customerName(lead.customerId))], ['Phone', escapeHtml(lead.phone)], ['Email', escapeHtml(lead.email)], ['Requested service', escapeHtml(lead.requestedService)], ['Service address', escapeHtml(lead.serviceAddress)], ['Estimated value', lead.estimatedValue == null ? '—' : money(lead.estimatedValue)], ['Message', escapeHtml(lead.message)], ['Internal notes', escapeHtml(lead.notes)], ['Created', escapeHtml(formatDateTime(lead.createdAt || lead.receivedAt))]])}
+          ${isLegacy ? '<p class="muted">This is a website enquiry that has not been converted into a CRM lead yet.</p>' : ''}
+          <h3 style="color:var(--primary-dark);">Status history</h3>${historyHtml(lead.statusHistory)}
+          ${(data.quotes || []).length ? `<h3 style="color:var(--primary-dark);">Quotes</h3>${data.quotes.map((q) => `<div class="cal-row"><span>${escapeHtml(q.service)}</span>${badge(q.status)}<button type="button" class="btn small" data-open-quote="${escapeHtml(q.id)}">Open quote</button></div>`).join('')}` : ''}
+        `, actions);
+      }
+
+      async function openQuoteDetails(id) {
+        const data = await fetchJson(`/api/crm/quotes/${encodeURIComponent(id)}`);
+        const q = data.quote;
+        detailContext = { type: 'quote', id };
+        const actions = [{ action: 'edit', label: 'Edit quote' }];
+        if (q.status === 'draft') actions.push({ action: 'status-sent', label: 'Mark sent' });
+        if (['draft', 'sent'].includes(q.status)) actions.push({ action: 'accept', label: 'Mark accepted', className: 'success' });
+        if (['draft', 'sent'].includes(q.status)) actions.push({ action: 'status-declined', label: 'Mark declined', className: 'danger' });
+        if (['draft', 'sent'].includes(q.status)) actions.push({ action: 'status-expired', label: 'Mark expired' });
+        if (!['declined', 'expired', 'cancelled'].includes(q.status)) actions.push({ action: 'status-cancelled', label: 'Cancel quote', className: 'danger' });
+        actions.push({ action: 'record-payment', label: 'Record payment' });
+        if (q.status === 'accepted') actions.push({ action: 'convert-job', label: 'Create job', className: 'primary' });
+        setDetails(`Quote — ${q.service}`, q.status, `
+          ${detailsList([
+            ['Customer', escapeHtml(q.customerName || customerName(q.customerId))], ['Property type', escapeHtml(q.propertyType)],
+            ['Bedrooms / bathrooms', `${q.bedrooms == null ? '—' : escapeHtml(q.bedrooms)} / ${q.bathrooms == null ? '—' : escapeHtml(q.bathrooms)}`],
+            ['Approx. size', escapeHtml(q.approximateSize)], ['Service address', escapeHtml(q.serviceAddress)],
+            ['Estimated price', money(q.estimatedPrice)], ['Deposit amount', money(q.depositAmount)],
+            ['Amount paid', money(q.amountPaid)], ['Outstanding', money(q.outstandingBalance)], ['Payment status', escapeHtml(statusLabel(q.paymentStatus))],
+            ['Expiry', escapeHtml(formatDate(q.expiryDate))], ['Sent', escapeHtml(formatDateTime(q.sentAt))], ['Accepted', escapeHtml(formatDateTime(q.acceptedAt))],
+            ['Declined', escapeHtml(formatDateTime(q.declinedAt))], ['Approval', escapeHtml([q.approvalName, q.approvalMethod, q.approvalDate, q.approvalReference].filter(Boolean).join(' · '))],
+            ['Description', escapeHtml(q.description)], ['Special requirements', escapeHtml(q.specialRequirements)], ['Internal notes', escapeHtml(q.notes)],
+          ])}
+          <h3 style="color:var(--primary-dark);">Status history</h3>${historyHtml(q.statusHistory)}
+          ${(data.jobs || []).length ? `<h3 style="color:var(--primary-dark);">Jobs</h3>${data.jobs.map((j) => `<div class="cal-row"><span>${escapeHtml(j.service)}</span>${badge(j.status)}<button type="button" class="btn small" data-open-job="${escapeHtml(j.id)}">Open job</button></div>`).join('')}` : ''}
+        `, actions);
+      }
+
+      async function openJobDetails(id) {
+        const data = await fetchJson(`/api/crm/jobs/${encodeURIComponent(id)}`);
+        const job = data.job;
+        detailContext = { type: 'job', id };
+        const actions = [{ action: 'edit', label: 'Edit job' }, { action: 'record-payment', label: 'Record payment' }];
+        if (['unscheduled', 'scheduled', 'confirmed', 'no_show'].includes(job.status)) actions.push({ action: 'reschedule', label: 'Reschedule', className: 'primary' });
+        if (job.status === 'scheduled') actions.push({ action: 'status-confirmed', label: 'Confirm' });
+        if (job.status === 'scheduled' || job.status === 'confirmed') actions.push({ action: 'status-in_progress', label: 'Start job' });
+        if (job.status === 'in_progress') actions.push({ action: 'complete', label: 'Complete job', className: 'success' });
+        if (!['completed', 'cancelled'].includes(job.status)) actions.push({ action: 'status-cancelled', label: 'Cancel job', className: 'danger' });
+        if (['scheduled', 'confirmed'].includes(job.status)) actions.push({ action: 'status-no_show', label: 'Mark no show' });
+        if (job.originQuoteId) actions.push({ action: 'open-quote', label: 'Open originating quote' });
+        setDetails(`Job — ${job.service}`, job.status, `
+          ${detailsList([
+            ['Customer', escapeHtml(job.customerName || customerName(job.customerId))], ['Service address', escapeHtml(job.serviceAddress)],
+            ['Scheduled', `${escapeHtml(formatDate(job.scheduledDate))} ${escapeHtml(job.startTime || '')}`],
+            ['Duration', job.estimatedDurationMinutes == null ? '—' : `${escapeHtml(job.estimatedDurationMinutes)} minutes`],
+            ['Assigned to', escapeHtml(job.assignedTo)], ['Quoted amount', money(job.quotedAmount)], ['Deposit amount', money(job.depositAmount)],
+            ['Final price', job.finalPrice == null ? '—' : money(job.finalPrice)], ['Amount paid', money(job.amountPaid)], ['Outstanding', money(job.outstandingBalance)],
+            ['Payment status', escapeHtml(statusLabel(job.paymentStatus))], ['Completion date', escapeHtml(formatDate(job.completionDate))],
+            ['Instructions', escapeHtml(job.instructions)], ['Internal notes', escapeHtml(job.notes)],
+          ])}
+          <h3 style="color:var(--primary-dark);">Status history</h3>${historyHtml(job.statusHistory)}
+          ${(data.payments || []).length ? `<h3 style="color:var(--primary-dark);">Payments</h3>${data.payments.map((p) => `<div class="cal-row"><span>${escapeHtml(p.kind)} ${money(p.amount)} · ${escapeHtml(p.method)} · ${escapeHtml(formatDate(p.paymentDate))}</span></div>`).join('')}` : ''}
+        `, actions);
+      }
+
+      async function openPaymentDetails(id) {
+        const data = await fetchJson(`/api/crm/payments/${encodeURIComponent(id)}`);
+        const p = data.payment;
+        detailContext = { type: 'payment', id };
+        setDetails(p.kind === 'refund' ? 'Refund' : 'Payment', '', `
+          ${detailsList([['Amount', money(p.amount)], ['Kind', escapeHtml(p.kind)], ['Method', escapeHtml(p.method)], ['Date', escapeHtml(formatDate(p.paymentDate))], ['Reference', escapeHtml(p.reference)], ['Customer', escapeHtml(p.customerName || customerName(p.customerId))], ['Job', escapeHtml(p.jobLabel)], ['Quote', escapeHtml(p.quoteLabel)], ['Recorded', escapeHtml(formatDateTime(p.createdAt))]])}
+        `, [{ action: 'edit', label: 'Edit payment' }]);
+      }
+
+      async function openContractDetails(id) {
+        const data = await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}`);
+        const c = data.contract;
+        detailContext = { type: 'contract', id };
+        const jobs = data.jobs || [];
+        const upcoming = jobs.filter((j) => ['unscheduled', 'scheduled', 'confirmed', 'in_progress'].includes(j.status)).slice(0, 5);
+        const actions = [];
+        if (c.status === 'draft') actions.push({ action: 'status-active', label: 'Activate', className: 'success' });
+        if (c.status === 'active') actions.push({ action: 'status-paused', label: 'Pause', className: 'danger' });
+        if (c.status === 'paused') actions.push({ action: 'status-active', label: 'Reactivate', className: 'success' });
+        if (c.status === 'active') actions.push({ action: 'generate-jobs', label: 'Generate upcoming jobs', className: 'primary' });
+        actions.push({ action: 'edit', label: 'Edit contract' });
+        setDetails(`Contract — ${c.businessName}`, c.status, `
+          ${detailsList([
+            ['Customer', escapeHtml(c.customerName || customerName(c.customerId)) || '—'],
+            ['Contact', escapeHtml(c.contactName)],
+            ['Phone', escapeHtml(c.contactPhone || '—')],
+            ['Email', escapeHtml(c.contactEmail || '—')],
+            ['Cleaning address', escapeHtml(c.cleaningAddress)],
+            ['Billing address', escapeHtml(c.billingAddress || '—')],
+            ['Start date', escapeHtml(formatDate(c.startDate))],
+            ['End date', escapeHtml(formatDate(c.endDate))],
+            ['Pricing model', escapeHtml(c.pricingModel || '—')],
+            ['Price', money(c.priceCents / 100)],
+            ['Billing frequency', escapeHtml(String(c.billingFrequency || 'weekly').charAt(0).toUpperCase() + String(c.billingFrequency || 'weekly').slice(1))],
+            ['Cleaning days', escapeHtml((c.cleaningDays || []).join(', '))],
+            ['Preferred time', escapeHtml(c.preferredTime || '—')],
+            ['Estimated duration', c.estimatedDurationMinutes == null ? '—' : `${escapeHtml(c.estimatedDurationMinutes)} minutes`],
+            ['Employee count', c.employeeCount == null ? '—' : escapeHtml(c.employeeCount)],
+            ['Instructions', escapeHtml(c.instructions || '—')],
+            ['Last generated through', escapeHtml(formatDate(c.lastGeneratedThrough))],
+            ['Created', escapeHtml(formatDateTime(c.createdAt))],
+            ['Updated', escapeHtml(formatDateTime(c.updatedAt))],
+            ['Version', escapeHtml(c.version || 1)],
+          ])}
+          <h3 style="color:var(--primary-dark); margin-top:1rem;">Generated jobs (${jobs.length})</h3>
+          ${jobs.length ? jobs.map((j) => `<div class="cal-row"><span>${escapeHtml(formatDate(j.scheduledDate))} ${escapeHtml(j.startTime || '')}</span><span>${escapeHtml(j.service)}</span>${badge(j.status)}<button type="button" class="btn small" data-open-job="${escapeHtml(j.id)}">Open job</button></div>`).join('') : '<p class="muted">No generated jobs yet.</p>'}
+          ${upcoming.length ? `<h4 style="color:var(--primary-dark); margin-top:.75rem;">Upcoming</h4>${upcoming.map((j) => `<div class="cal-row"><span>${escapeHtml(formatDate(j.scheduledDate))}</span>${badge(j.status)}</div>`).join('')}` : ''}
+        `, actions);
+      }
+
+      function customerFormValues(customer = {}) {
+        return fieldHtml('firstName', 'First name', { value: customer.firstName || '', required: true })
+          + fieldHtml('lastName', 'Last name', { value: customer.lastName || '' })
+          + fieldHtml('phone', 'Phone', { value: customer.phone || '', type: 'tel' })
+          + fieldHtml('email', 'Email', { value: customer.email || '', type: 'email' })
+          + fieldHtml('type', 'Customer type', { type: 'select', value: customer.type || 'residential', options: [['residential', 'Residential'], ['commercial', 'Commercial']] })
+          + fieldHtml('serviceAddress', 'Service address', { value: customer.serviceAddress || '' })
+          + fieldHtml('billingAddress', 'Billing address (optional)', { value: customer.billingAddress || '' })
+          + fieldHtml('notes', 'Internal customer notes', { type: 'textarea', value: customer.notes || '', full: true });
+      }
+      function customerPayload() {
+        return {
+          firstName: getField('firstName'), lastName: getField('lastName'), phone: getField('phone'), email: getField('email'),
+          type: getField('type'), serviceAddress: getField('serviceAddress'), billingAddress: getField('billingAddress'), notes: getField('notes'),
+        };
+      }
+      function duplicateCustomerMessages(payload) {
+        const email = payload.email.toLowerCase();
+        const digits = payload.phone.replace(/\D/g, '');
+        const matches = state.customers.filter((c) => (email && c.email.toLowerCase() === email) || (digits.length >= 7 && c.phone.replace(/\D/g, '') === digits));
+        return matches.map((c) => `Possible duplicate customer: ${c.name} (${c.phone || c.email}).`);
+      }
+      function openCustomerForm({ customer = null, afterSave = null, context = {} } = {}) {
+        openEntityForm({
+          title: customer ? 'Edit customer' : 'New customer',
+          submitLabel: customer ? 'Save changes' : 'Create customer',
+          bodyHtml: customerFormValues(customer || {}),
+          context: { customer, afterSave, ...context },
+          onSubmit: async () => {
+            const payload = customerPayload();
+            if (!customer && !context.skipDuplicateCheck) {
+              const warnings = duplicateCustomerMessages(payload);
+              if (warnings.length) {
+                openConfirm(`${warnings.join(' ')} Create this customer anyway?`, () => {
+                  openCustomerForm({ customer, afterSave, context: { ...context, skipDuplicateCheck: true, previousPayload: payload } });
+                  setTimeout(() => {
+                    for (const [key, value] of Object.entries(payload)) {
+                      const el = document.getElementById(`field-${key}`);
+                      if (el) el.value = value;
+                    }
+                  }, 0);
+                });
+                throw Object.assign(new Error(''), { __confirm: true });
+              }
+            }
+            const activePayload = context.previousPayload && !customer ? context.previousPayload : payload;
+            let result;
+            if (customer) {
+              result = await fetchJson(`/api/crm/customers/${encodeURIComponent(customer.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(activePayload) });
+            } else {
+              result = await fetchJson('/api/crm/customers', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...activePayload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            if (afterSave) await afterSave(result.customer);
+            return result.warnings && result.warnings.length
+              ? { message: 'Customer saved.', warnings: result.warnings }
+              : { message: 'Customer saved.' };
+          },
+        });
+      }
+
+      function leadFormValues(lead = {}, { includeSource = true } = {}) {
+        const sources = [['website', 'Website'], ['phone', 'Phone'], ['sms', 'SMS'], ['email', 'Email'], ['referral', 'Referral'], ['returning_customer', 'Returning customer'], ['walk_in', 'Walk-in'], ['other', 'Other']];
+        return (includeSource ? fieldHtml('source', 'Lead source', { type: 'select', value: lead.source || 'phone', options: sources }) : '')
+          + fieldHtml('customerId', 'Existing customer (optional)', { type: 'select', value: lead.customerId || '', options: customerOptions(lead.customerId || '') })
+          + fieldHtml('firstName', 'First name', { value: lead.firstName || '' })
+          + fieldHtml('lastName', 'Last name', { value: lead.lastName || '' })
+          + fieldHtml('phone', 'Phone', { value: lead.phone || '', type: 'tel' })
+          + fieldHtml('email', 'Email', { value: lead.email || '', type: 'email' })
+          + fieldHtml('requestedService', 'Requested service', { value: lead.requestedService || '', list: 'service-options' })
+          + fieldHtml('serviceAddress', 'Service address', { value: lead.serviceAddress || '' })
+          + fieldHtml('estimatedValue', 'Estimated value ($)', { value: lead.estimatedValue == null ? '' : lead.estimatedValue, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('message', 'Customer message / details', { type: 'textarea', value: lead.message || '', full: true })
+          + fieldHtml('notes', 'Internal notes', { type: 'textarea', value: lead.notes || '', full: true });
+      }
+      function leadPayload() {
+        const payload = {
+          customerId: getField('customerId') || null,
+          firstName: getField('firstName'), lastName: getField('lastName'), phone: getField('phone'), email: getField('email'),
+          requestedService: getField('requestedService'), serviceAddress: getField('serviceAddress'),
+          estimatedValue: getField('estimatedValue') === '' ? null : Number(getField('estimatedValue')),
+          message: getField('message'), notes: getField('notes'),
+        };
+        if (document.getElementById('field-source')) payload.source = getField('source');
+        return payload;
+      }
+      async function ensureRealLead(leadOrId) {
+        let lead = typeof leadOrId === 'string'
+          ? [...state.leads, ...state.legacyLeads].find((item) => item.id === leadOrId)
+          : leadOrId;
+        if (!lead) {
+          const data = await fetchJson(`/api/crm/leads/${encodeURIComponent(leadOrId)}`);
+          lead = data.lead;
+        }
+        if (lead.kind === 'legacy') {
+          const data = await fetchJson(`/api/crm/leads/from-submission/${encodeURIComponent(lead.legacySubmissionId)}`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({}) });
+          await loadAll({ silent: true });
+          return data.lead;
+        }
+        return lead;
+      }
+
+      function quoteFormValues(quote = {}) {
+        return fieldHtml('customerId', 'Customer', { type: 'select', value: quote.customerId || '', options: customerOptions(quote.customerId || ''), required: true })
+          + fieldHtml('service', 'Cleaning service', { value: quote.service || '', list: 'service-options', required: true })
+          + fieldHtml('propertyType', 'Property type', { type: 'select', value: quote.propertyType || 'Residential', options: [['Residential', 'Residential'], ['Commercial', 'Commercial'], ['Other', 'Other']] })
+          + fieldHtml('bedrooms', 'Bedrooms', { value: quote.bedrooms == null ? '' : quote.bedrooms, type: 'number', min: '0', max: '30' })
+          + fieldHtml('bathrooms', 'Bathrooms', { value: quote.bathrooms == null ? '' : quote.bathrooms, type: 'number', min: '0', max: '30' })
+          + fieldHtml('approximateSize', 'Approximate size', { value: quote.approximateSize || '', placeholder: 'e.g. 1200 sq ft' })
+          + fieldHtml('expiryDate', 'Quote expiry date', { value: quote.expiryDate ? String(quote.expiryDate).slice(0, 10) : '', type: 'date' })
+          + fieldHtml('estimatedPrice', 'Estimated price ($)', { value: quote.estimatedPrice == null ? '' : quote.estimatedPrice, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('depositAmount', 'Deposit amount ($)', { value: quote.depositAmount == null ? '' : quote.depositAmount, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('serviceAddress', 'Service address', { value: quote.serviceAddress || '', full: true })
+          + fieldHtml('description', 'Description of work', { type: 'textarea', value: quote.description || '', full: true })
+          + fieldHtml('specialRequirements', 'Special requirements', { type: 'textarea', value: quote.specialRequirements || '', full: true })
+          + fieldHtml('notes', 'Internal notes', { type: 'textarea', value: quote.notes || '', full: true })
+          + fieldHtml('approvalName', 'Approval name (when accepted)', { value: quote.approvalName || '' })
+          + fieldHtml('approvalMethod', 'Approval method', { value: quote.approvalMethod || '', placeholder: 'Phone, email, signed…' })
+          + fieldHtml('approvalDate', 'Approval date', { value: quote.approvalDate ? String(quote.approvalDate).slice(0, 10) : '', type: 'date' })
+          + fieldHtml('approvalReference', 'Approval reference', { value: quote.approvalReference || '' });
+      }
+      function quotePayload() {
+        return {
+          customerId: getField('customerId') || null,
+          service: getField('service'),
+          propertyType: getField('propertyType'),
+          bedrooms: getField('bedrooms') === '' ? null : Number(getField('bedrooms')),
+          bathrooms: getField('bathrooms') === '' ? null : Number(getField('bathrooms')),
+          approximateSize: getField('approximateSize'),
+          expiryDate: getField('expiryDate') || null,
+          estimatedPrice: getField('estimatedPrice') === '' ? 0 : Number(getField('estimatedPrice')),
+          depositAmount: getField('depositAmount') === '' ? 0 : Number(getField('depositAmount')),
+          serviceAddress: getField('serviceAddress'),
+          description: getField('description'),
+          specialRequirements: getField('specialRequirements'),
+          notes: getField('notes'),
+          approvalName: getField('approvalName'),
+          approvalMethod: getField('approvalMethod'),
+          approvalDate: getField('approvalDate') || null,
+          approvalReference: getField('approvalReference'),
+        };
+      }
+      function openQuoteForm({ quote = null, lead = null, customerId = '' } = {}) {
+        const initial = quote ? { ...quote } : {
+          customerId: customerId || (lead && lead.customerId) || '',
+          service: lead ? (lead.requestedService || '') : '',
+          serviceAddress: lead ? (lead.serviceAddress || '') : '',
+          description: lead ? (lead.message || '') : '',
+          notes: lead ? (lead.notes || '') : '',
+          estimatedPrice: lead && lead.estimatedValue != null ? lead.estimatedValue : '',
+          propertyType: 'Residential',
+        };
+        openEntityForm({
+          title: quote ? 'Edit quote' : 'New quote',
+          submitLabel: quote ? 'Save changes' : 'Create draft quote',
+          bodyHtml: quoteFormValues(initial),
+          context: { quote, lead },
+          onSubmit: async () => {
+            const payload = quotePayload();
+            if (lead && !quote) {
+              const result = await fetchJson(`/api/crm/leads/${encodeURIComponent(lead.id)}/convert-to-quote`, {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+              await loadAll({ silent: true });
+              return { message: 'Draft quote created from lead.' };
+            }
+            if (quote) {
+              await fetchJson(`/api/crm/quotes/${encodeURIComponent(quote.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            } else {
+              await fetchJson('/api/crm/quotes', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            return { message: 'Quote saved as draft.' };
+          },
+        });
+      }
+
+      function jobFormValues(job = {}, { includeCustomer = true } = {}) {
+        const hours = job.estimatedDurationMinutes == null ? '' : (Number(job.estimatedDurationMinutes) / 60);
+        return (includeCustomer ? fieldHtml('customerId', 'Customer', { type: 'select', value: job.customerId || '', options: customerOptions(job.customerId || ''), required: true }) : '')
+          + fieldHtml('service', 'Cleaning service', { value: job.service || '', list: 'service-options', required: true })
+          + fieldHtml('serviceAddress', 'Service address', { value: job.serviceAddress || '', full: true })
+          + fieldHtml('scheduledDate', 'Scheduled date', { value: job.scheduledDate ? String(job.scheduledDate).slice(0, 10) : '', type: 'date' })
+          + fieldHtml('startTime', 'Start time', { value: job.startTime || '', type: 'time' })
+          + fieldHtml('estimatedDurationHours', 'Estimated duration (hours)', { value: hours, type: 'number', step: '0.25', min: '0.25', max: '24' })
+          + fieldHtml('assignedTo', 'Assigned staff / team', { value: job.assignedTo || '' })
+          + fieldHtml('quotedAmount', 'Quoted amount ($)', { value: job.quotedAmount == null ? '' : job.quotedAmount, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('depositAmount', 'Deposit amount ($)', { value: job.depositAmount == null ? '' : job.depositAmount, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('finalPrice', 'Final price ($) — when completed', { value: job.finalPrice == null ? '' : job.finalPrice, type: 'number', step: '0.01', min: '0' })
+          + fieldHtml('instructions', 'Job instructions', { type: 'textarea', value: job.instructions || '', full: true })
+          + fieldHtml('notes', 'Internal notes', { type: 'textarea', value: job.notes || '', full: true });
+      }
+      function jobPayload({ includeCustomer = true } = {}) {
+        const hours = getField('estimatedDurationHours');
+        const payload = {
+          service: getField('service'),
+          serviceAddress: getField('serviceAddress'),
+          scheduledDate: getField('scheduledDate') || null,
+          startTime: getField('startTime') || null,
+          estimatedDurationMinutes: hours === '' ? null : Math.round(Number(hours) * 60),
+          assignedTo: getField('assignedTo'),
+          quotedAmount: getField('quotedAmount') === '' ? 0 : Number(getField('quotedAmount')),
+          depositAmount: getField('depositAmount') === '' ? 0 : Number(getField('depositAmount')),
+          finalPrice: getField('finalPrice') === '' ? null : Number(getField('finalPrice')),
+          instructions: getField('instructions'),
+          notes: getField('notes'),
+        };
+        if (includeCustomer) payload.customerId = getField('customerId') || null;
+        return payload;
+      }
+      function openJobForm({ job = null, quote = null } = {}) {
+        const initial = job ? { ...job } : quote ? {
+          customerId: quote.customerId,
+          service: quote.service,
+          serviceAddress: quote.serviceAddress || (customerById(quote.customerId) || {}).serviceAddress || '',
+          instructions: quote.description || '',
+          notes: quote.notes || '',
+          quotedAmount: quote.estimatedPrice,
+          depositAmount: quote.depositAmount,
+        } : {};
+        openEntityForm({
+          title: job ? 'Edit job' : (quote ? 'Create job from quote' : 'New job'),
+          submitLabel: job ? 'Save changes' : 'Create job',
+          bodyHtml: jobFormValues(initial, { includeCustomer: !quote }),
+          context: { job, quote },
+          onSubmit: async () => {
+            const payload = jobPayload({ includeCustomer: !quote });
+            let result;
+            if (job) {
+              result = await fetchJson(`/api/crm/jobs/${encodeURIComponent(job.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            } else if (quote) {
+              result = await fetchJson(`/api/crm/quotes/${encodeURIComponent(quote.id)}/convert-to-job`, {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            } else {
+              result = await fetchJson('/api/crm/jobs', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            return result.warnings && result.warnings.length
+              ? { message: 'Job saved.', warnings: result.warnings }
+              : { message: 'Job saved.' };
+          },
+        });
+      }
+
+      function paymentFormValues(payment = {}, preset = {}) {
+        const recordOptions = [['', 'Select job, quote, or customer…']];
+        state.jobs.forEach((job) => recordOptions.push([`job:${job.id}`, `${job.service} — ${job.customerName || customerName(job.customerId)} · ${job.scheduledDate || 'unscheduled'}`]));
+        state.quotes.forEach((quote) => recordOptions.push([`quote:${quote.id}`, `${quote.service} — ${quote.customerName || customerName(quote.customerId)} · ${statusLabel(quote.status)}`]));
+        state.customers.forEach((customer) => recordOptions.push([`customer:${customer.id}`, `${customer.name} — customer payment`]));
+        let selected = preset.recordFor || '';
+        if (payment.jobId) selected = `job:${payment.jobId}`;
+        else if (payment.quoteId) selected = `quote:${payment.quoteId}`;
+        else if (payment.customerId) selected = `customer:${payment.customerId}`;
+        return fieldHtml('recordFor', 'Apply to', { type: 'select', value: selected, options: recordOptions, required: true, full: true })
+          + fieldHtml('amount', 'Amount ($)', { value: payment.amount == null ? '' : payment.amount, type: 'number', step: '0.01', min: '0.01', required: true })
+          + fieldHtml('kind', 'Type', { type: 'select', value: payment.kind || 'payment', options: [['payment', 'Payment'], ['refund', 'Refund']] })
+          + fieldHtml('method', 'Payment method', { type: 'select', value: payment.method || 'Other', options: PAYMENT_METHODS_UI })
+          + fieldHtml('paymentDate', 'Payment date', { value: payment.paymentDate ? String(payment.paymentDate).slice(0, 10) : dateToString(new Date()), type: 'date' })
+          + fieldHtml('reference', 'Reference (optional)', { value: payment.reference || '' });
+      }
+      const PAYMENT_METHODS_UI = [['Cash', 'Cash'], ['Card', 'Card'], ['Bank transfer', 'Bank transfer'], ['Cheque', 'Cheque'], ['Other', 'Other']];
+      function openPaymentForm({ payment = null, preset = {} } = {}) {
+        openEntityForm({
+          title: payment ? 'Edit payment' : 'Record payment',
+          submitLabel: payment ? 'Save changes' : 'Record payment',
+          bodyHtml: paymentFormValues(payment || {}, preset),
+          context: { payment },
+          onSubmit: async () => {
+            const payload = {
+              amount: Number(getField('amount')),
+              kind: getField('kind'),
+              method: getField('method'),
+              paymentDate: getField('paymentDate') || null,
+              reference: getField('reference'),
+            };
+            if (!payment) {
+              const recordFor = getField('recordFor');
+              const [kind, id] = recordFor.split(/:(.*)/s).filter(Boolean);
+              if (kind === 'job') payload.jobId = id;
+              else if (kind === 'quote') payload.quoteId = id;
+              else if (kind === 'customer') payload.customerId = id;
+              else throw new Error('Select where this payment applies.');
+              await fetchJson('/api/crm/payments', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            } else {
+              await fetchJson(`/api/crm/payments/${encodeURIComponent(payment.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            }
+            await loadAll({ silent: true });
+            return { message: 'Payment saved.' };
+          },
+        });
+      }
+
+      function contractFormValues(contract = {}) {
+        // Editing must pre-select the contract's actual cleaning days so an
+        // unrelated field change cannot silently rewrite the schedule.
+        const frequencies = [['weekly', 'Weekly'], ['biweekly', 'Biweekly'], ['monthly', 'Monthly'], ['quarterly', 'Quarterly']];
+        const pricingModels = [['per_visit', 'Per visit'], ['per_period', 'Per period']];
+        const days = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
+        return fieldHtml('businessName', 'Business name', { value: contract.businessName || '', required: true })
+          + fieldHtml('contactName', 'Contact name', { value: contract.contactName || '', required: true })
+          + fieldHtml('contactPhone', 'Contact phone', { value: contract.contactPhone || '', type: 'tel' })
+          + fieldHtml('contactEmail', 'Contact email', { value: contract.contactEmail || '', type: 'email' })
+          + fieldHtml('customerId', 'Customer (optional)', { type: 'select', value: contract.customerId || '', options: customerOptions(contract.customerId || '') })
+          + fieldHtml('cleaningAddress', 'Cleaning address', { value: contract.cleaningAddress || '', required: true, full: true })
+          + fieldHtml('billingAddress', 'Billing address (optional)', { value: contract.billingAddress || '', full: true })
+          + fieldHtml('startDate', 'Start date', { value: contract.startDate ? String(contract.startDate).slice(0, 10) : '', type: 'date', required: true })
+          + fieldHtml('endDate', 'End date (optional, leave blank for ongoing)', { value: contract.endDate ? String(contract.endDate).slice(0, 10) : '', type: 'date' })
+          + fieldHtml('pricingModel', 'Pricing model', { type: 'select', value: contract.pricingModel || 'per_visit', options: pricingModels })
+          + fieldHtml('priceCents', 'Price (cents)', { value: contract.priceCents == null ? '' : contract.priceCents, type: 'number', step: '1', min: '0', required: true })
+          + fieldHtml('billingFrequency', 'Billing frequency', { type: 'select', value: contract.billingFrequency || 'weekly', options: frequencies })
+          + fieldHtml('cleaningDays', 'Cleaning days', { type: 'select', value: Array.isArray(contract.cleaningDays) ? contract.cleaningDays : [], multiple: true, options: days.map(([k, v]) => [k, v]) })
+          + fieldHtml('preferredTime', 'Preferred time', { value: contract.preferredTime || '', type: 'time' })
+          + fieldHtml('estimatedDurationMinutes', 'Estimated duration (minutes)', { value: contract.estimatedDurationMinutes == null ? '' : contract.estimatedDurationMinutes, type: 'number', step: '1', min: '1', max: '1440' })
+          + fieldHtml('employeeCount', 'Employee count', { value: contract.employeeCount == null ? '' : contract.employeeCount, type: 'number', step: '1', min: '1', max: '50' })
+          + fieldHtml('instructions', 'Instructions', { type: 'textarea', value: contract.instructions || '', full: true });
+      }
+      function contractPayload(contract = null) {
+        const cleaningDaysRaw = document.getElementById('field-cleaningDays');
+        const cleaningDays = cleaningDaysRaw ? Array.from(cleaningDaysRaw.selectedOptions).map((o) => o.value) : [];
+        // Cleaning-days rules:
+        // - selected days in the form always win;
+        // - a new contract defaults to Mon-Fri when no days are chosen;
+        // - an edit submits exactly what was selected, so an intentional clear
+        //   is never silently restored as the old schedule. The backend
+        //   requires at least one cleaning day, so the form validates this
+        //   before submission.
+        const defaultDays = !contract ? ['mon', 'tue', 'wed', 'thu', 'fri'] : [];
+        return {
+          businessName: getField('businessName'),
+          contactName: getField('contactName'),
+          contactPhone: getField('contactPhone'),
+          contactEmail: getField('contactEmail'),
+          customerId: getField('customerId') || null,
+          cleaningAddress: getField('cleaningAddress'),
+          billingAddress: getField('billingAddress') || null,
+          startDate: getField('startDate') || null,
+          endDate: getField('endDate') || null,
+          pricingModel: getField('pricingModel'),
+          priceCents: Number(getField('priceCents') || 0),
+          billingFrequency: getField('billingFrequency'),
+          cleaningDays: cleaningDays.length ? cleaningDays : defaultDays,
+          preferredTime: getField('preferredTime') || null,
+          estimatedDurationMinutes: getField('estimatedDurationMinutes') === '' ? null : Number(getField('estimatedDurationMinutes')),
+          employeeCount: getField('employeeCount') === '' ? null : Number(getField('employeeCount')),
+          instructions: getField('instructions'),
+        };
+      }
+      function openContractForm({ contract = null, afterSave = null } = {}) {
+        openEntityForm({
+          title: contract ? 'Edit contract' : 'New contract',
+          submitLabel: contract ? 'Save changes' : 'Create contract',
+          bodyHtml: contractFormValues(contract || {}),
+          context: { contract, afterSave },
+          onSubmit: async () => {
+            const payload = contractPayload(contract);
+            if (payload.cleaningDays.length === 0) {
+              document.getElementById('entity-form-status').textContent = 'Select at least one cleaning day.';
+              return;
+            }
+            if (!payload.preferredTime && payload.pricingModel === 'per_visit' && payload.priceCents <= 0) {
+              document.getElementById('entity-form-status').textContent = 'Price must be greater than zero.';
+              return;
+            }
+            let result;
+            if (contract) {
+              result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(contract.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(payload) });
+            } else {
+              result = await fetchJson('/api/crm/contracts', {
+                method: 'POST',
+                headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+                body: JSON.stringify({ ...payload, idempotencyKey: currentIdempotencyKey }),
+              });
+            }
+            await loadAll({ silent: true });
+            if (afterSave) await afterSave(result.contract);
+            return { message: 'Contract saved.' };
+          },
+        });
+      }
+
+      function openRescheduleForm(job) {
+        openEntityForm({
+          title: 'Reschedule job',
+          submitLabel: 'Reschedule',
+          bodyHtml: fieldHtml('scheduledDate', 'Scheduled date', { value: job.scheduledDate ? String(job.scheduledDate).slice(0, 10) : '', type: 'date', required: true })
+            + fieldHtml('startTime', 'Start time', { value: job.startTime || '', type: 'time', required: true })
+            + fieldHtml('estimatedDurationHours', 'Estimated duration (hours)', { value: job.estimatedDurationMinutes == null ? '' : Number(job.estimatedDurationMinutes) / 60, type: 'number', step: '0.25', min: '0.25', max: '24' })
+            + fieldHtml('assignedTo', 'Assigned staff / team', { value: job.assignedTo || '' }),
+          onSubmit: async () => {
+            const hours = getField('estimatedDurationHours');
+            const result = await fetchJson(`/api/crm/jobs/${encodeURIComponent(job.id)}/reschedule`, {
+              method: 'POST',
+              headers: jsonHeaders(),
+              body: JSON.stringify({
+                scheduledDate: getField('scheduledDate'),
+                startTime: getField('startTime'),
+                estimatedDurationMinutes: hours === '' ? null : Math.round(Number(hours) * 60),
+                assignedTo: getField('assignedTo'),
+              }),
+            });
+            await loadAll({ silent: true });
+            return result.warnings && result.warnings.length ? { message: 'Job rescheduled.', warnings: result.warnings } : { message: 'Job rescheduled.' };
+          },
+        });
+      }
+
+      function openCompleteJobForm(job) {
+        openEntityForm({
+          title: 'Complete job',
+          submitLabel: 'Mark completed',
+          bodyHtml: fieldHtml('finalPrice', 'Final price ($)', { value: job.finalPrice == null ? '' : job.finalPrice, type: 'number', step: '0.01', min: '0', required: true })
+            + fieldHtml('completionDate', 'Completion date', { value: dateToString(new Date()), type: 'date' }),
+          onSubmit: async () => {
+            await fetchJson(`/api/crm/jobs/${encodeURIComponent(job.id)}/status`, {
+              method: 'POST',
+              headers: jsonHeaders(),
+              body: JSON.stringify({ status: 'completed', finalPrice: Number(getField('finalPrice')), completionDate: getField('completionDate') || null }),
+            });
+            await loadAll({ silent: true });
+            return { message: 'Job completed.' };
+          },
+        });
+      }
+
+      function openAcceptQuoteForm(quote) {
+        openEntityForm({
+          title: 'Mark quote accepted',
+          submitLabel: 'Accept quote',
+          bodyHtml: fieldHtml('approvalName', 'Customer approval name', { value: quote.approvalName || '' })
+            + fieldHtml('approvalMethod', 'Approval method', { value: quote.approvalMethod || '', placeholder: 'Phone, email, signed…' })
+            + fieldHtml('approvalDate', 'Approval date', { value: quote.approvalDate ? String(quote.approvalDate).slice(0, 10) : dateToString(new Date()), type: 'date' })
+            + fieldHtml('approvalReference', 'Approval reference', { value: quote.approvalReference || '' }),
+          onSubmit: async () => {
+            await fetchJson(`/api/crm/quotes/${encodeURIComponent(quote.id)}/status`, {
+              method: 'POST',
+              headers: jsonHeaders(),
+              body: JSON.stringify({
+                status: 'accepted',
+                approvalName: getField('approvalName'),
+                approvalMethod: getField('approvalMethod'),
+                approvalDate: getField('approvalDate') || null,
+                approvalReference: getField('approvalReference'),
+              }),
+            });
+            await loadAll({ silent: true });
+            return { message: 'Quote marked accepted.' };
+          },
+        });
+      }
+
+      async function postStatus(url, status, extra = {}) {
+        const result = await fetchJson(url, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ status, ...extra }) });
+        await loadAll({ silent: true });
+        return result;
+      }
+
+      function csvEscape(value) {
+        const text = String(value == null ? '' : value);
+        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+      }
+      function exportLeadsCsv() {
+        const rows = state.filteredLeads || [];
+        const lines = [['Source', 'Status', 'Name', 'Phone', 'Email', 'Requested service', 'Service address', 'Estimated value', 'Created'].join(',')];
+        rows.forEach((lead) => lines.push([sourceLabel(lead.source), statusLabel(lead.status), leadContactName(lead), lead.phone, lead.email, lead.requestedService, lead.serviceAddress, lead.estimatedValue == null ? '' : lead.estimatedValue, lead.createdAt || lead.receivedAt || ''].map(csvEscape).join(',')));
         const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
-        const dateStamp = new Date().toISOString().slice(0, 10);
         link.href = url;
-        link.download = `pure-cleaning-quotes-${deletedView ? 'deleted' : 'filtered'}-${dateStamp}.csv`;
+        link.download = 'pure-cleaning-leads.csv';
         document.body.appendChild(link);
         link.click();
         link.remove();
         URL.revokeObjectURL(url);
-        showMessage(`Exported ${rows.length} quote${rows.length === 1 ? '' : 's'} to CSV. Internal notes are not included.`, 'success');
+        showMessage(`Exported ${rows.length} lead(s). Internal notes are not included.`, 'success');
       }
 
-      /* ---------- Auth (existing flow preserved) ---------- */
-
-      async function loginAdmin(event) {
-        event.preventDefault();
-        const input = $('admin-password');
-        const status = $('login-status');
-        const button = $('login-button');
-        const password = input.value.trim();
-
-        button.disabled = true;
-        status.textContent = 'Checking password...';
-        status.style.color = 'var(--muted)';
-
+      function showLogin() {
+        $('login-panel').hidden = false;
+        $('app').hidden = true;
+        $('logout-button').hidden = true;
+      }
+      function showApp() {
+        $('login-panel').hidden = true;
+        $('app').hidden = false;
+        $('logout-button').hidden = false;
+      }
+      async function checkSession() {
         try {
-          const data = await fetchJson('/api/admin/login', {
+          await loadAll({ silent: true });
+          showApp();
+          setSection('overview');
+        } catch (error) {
+          if (error.status === 401) showLogin();
+          else {
+            showLogin();
+            $('login-status').textContent = error.message || 'Unable to load admin.';
+            $('login-status').style.color = 'var(--error)';
+          }
+        }
+      }
+
+      document.querySelectorAll('.section-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setSection(btn.dataset.section));
+      });
+      $('overview-apply').addEventListener('click', async () => {
+        try { await loadAll({ silent: true }); showMessage('Overview updated.', 'success'); }
+        catch (error) { showMessage(error.message, 'error'); }
+      });
+      ['lead-filter-apply'].forEach((id) => $(id).addEventListener('click', renderLeads));
+      ['quote-filter-apply'].forEach((id) => $(id).addEventListener('click', renderQuotes));
+      ['job-filter-apply'].forEach((id) => $(id).addEventListener('click', renderJobs));
+      ['customer-filter-apply'].forEach((id) => $(id).addEventListener('click', renderCustomers));
+      ['lead-search', 'lead-source-filter', 'lead-status-filter'].forEach((id) => $(id).addEventListener('input', renderLeads));
+      ['quote-search', 'quote-status-filter'].forEach((id) => $(id).addEventListener('input', renderQuotes));
+      ['job-search', 'job-status-filter'].forEach((id) => $(id).addEventListener('input', renderJobs));
+      ['customer-search', 'customer-type-filter'].forEach((id) => $(id).addEventListener('input', renderCustomers));
+      ['contract-search', 'contract-status-filter'].forEach((id) => $(id).addEventListener('input', renderContracts));
+
+      $('create-customer').addEventListener('click', () => openCustomerForm());
+      $('create-lead').addEventListener('click', () => {
+        openEntityForm({
+          title: 'New lead', submitLabel: 'Create lead', bodyHtml: leadFormValues({}, { includeSource: true }),
+          onSubmit: async () => {
+            await fetchJson('/api/crm/leads', {
+              method: 'POST',
+              headers: jsonHeaders({ 'Idempotency-Key': currentIdempotencyKey }),
+              body: JSON.stringify({ ...leadPayload(), idempotencyKey: currentIdempotencyKey }),
+            });
+            await loadAll({ silent: true });
+            return { message: 'Lead created.' };
+          },
+        });
+      });
+      $('create-quote').addEventListener('click', () => openQuoteForm());
+      $('create-job').addEventListener('click', () => openJobForm());
+      $('record-payment').addEventListener('click', () => openPaymentForm());
+      $('create-contract').addEventListener('click', () => openContractForm());
+      $('generate-all-contracts').addEventListener('click', async () => {
+        const activeContracts = state.contracts.filter((c) => c.status === 'active');
+        let generated = 0;
+        for (const c of activeContracts) {
+          try {
+            const result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(c.id)}/generate-jobs`, { method: 'POST', headers: jsonHeaders() });
+            generated += (result.generated || []).length;
+          } catch {}
+        }
+        await loadAll({ silent: true });
+        showMessage(`Generated jobs for ${activeContracts.length} active contract(s), ${generated} new job(s).`, 'success');
+      });
+      $('export-leads').addEventListener('click', exportLeadsCsv);
+
+      document.querySelectorAll('.cal-mode').forEach((btn) => btn.addEventListener('click', () => { state.calendarMode = btn.dataset.mode; renderCalendar(); }));
+      $('cal-prev').addEventListener('click', () => { shiftCalendar(-1); });
+      $('cal-next').addEventListener('click', () => { shiftCalendar(1); });
+      $('cal-today').addEventListener('click', () => { state.calendarDate = dateToString(new Date()); renderCalendar(); });
+      function shiftCalendar(dir) {
+        const date = parseDateOnly(state.calendarDate);
+        if (state.calendarMode === 'day') state.calendarDate = dateToString(addDays(date, dir));
+        else if (state.calendarMode === 'week') state.calendarDate = dateToString(addDays(date, dir * 7));
+        else state.calendarDate = dateToString(new Date(date.getFullYear(), date.getMonth() + dir, 1));
+        renderCalendar();
+      }
+
+      $('entity-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!formContext) return;
+        const statusEl = $('entity-form-status');
+        const submitBtn = $('entity-submit');
+        submitBtn.disabled = true;
+        statusEl.textContent = '';
+        try {
+          const result = await formContext.onSubmit();
+          if (result && result.__confirm) { submitBtn.disabled = false; return; }
+          closeEntityForm();
+          closeModal('details-modal');
+          if (result && result.warnings && result.warnings.length) showWarnings(result.warnings, result.message);
+          else showMessage((result && result.message) || 'Saved.', 'success');
+        } catch (error) {
+          submitBtn.disabled = false;
+          if (error && error.__confirm) return;
+          statusEl.textContent = error.message || 'Unable to save.';
+        }
+      });
+      $('entity-close').addEventListener('click', closeEntityForm);
+      $('entity-cancel').addEventListener('click', closeEntityForm);
+      $('details-close').addEventListener('click', () => closeModal('details-modal'));
+      $('confirm-cancel').addEventListener('click', closeConfirm);
+      $('confirm-yes').addEventListener('click', () => { const cb = confirmCallback; closeConfirm(); if (cb) cb(); });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { closeEntityForm(); closeModal('details-modal'); closeConfirm(); }
+      });
+
+      document.addEventListener('click', async (event) => {
+        const target = event.target.closest('button');
+        if (!target) return;
+        try {
+          if (target.dataset.openJob) { closeModal('details-modal'); await openJobDetails(target.dataset.openJob); return; }
+          if (target.dataset.openQuote) { closeModal('details-modal'); await openQuoteDetails(target.dataset.openQuote); return; }
+          if (target.dataset.openLead) { closeModal('details-modal'); await openLeadDetails(target.dataset.openLead); return; }
+          if (target.dataset.customerView) { await openCustomerDetails(target.dataset.customerView); return; }
+          if (target.dataset.customerEdit) { const c = customerById(target.dataset.customerEdit); if (c) openCustomerForm({ customer: c }); return; }
+          if (target.dataset.leadView) { await openLeadDetails(target.dataset.leadView); return; }
+          if (target.dataset.leadEdit) {
+            const lead = state.leads.find((item) => item.id === target.dataset.leadEdit);
+            if (lead) openEntityForm({
+              title: 'Edit lead', submitLabel: 'Save changes', bodyHtml: leadFormValues(lead, { includeSource: false }),
+              onSubmit: async () => {
+                await fetchJson(`/api/crm/leads/${encodeURIComponent(lead.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify(leadPayload()) });
+                await loadAll({ silent: true });
+                return { message: 'Lead updated. Original source preserved.' };
+              },
+            });
+            return;
+          }
+          if (target.dataset.leadStatus) {
+            await postStatus(`/api/crm/leads/${encodeURIComponent(target.dataset.leadStatus)}/status`, target.dataset.status);
+            showMessage('Lead status updated.', 'success');
+            return;
+          }
+          if (target.dataset.leadConvert) {
+            const lead = await ensureRealLead(target.dataset.leadConvert);
+            showMessage('Website enquiry converted to a lead.', 'success');
+            await openLeadDetails(lead.id);
+            return;
+          }
+          if (target.dataset.leadCustomer) {
+            const lead = await ensureRealLead(target.dataset.leadCustomer);
+            openCustomerForm({
+              customer: null,
+              context: { leadId: lead.id },
+              afterSave: async (customer) => {
+                await fetchJson(`/api/crm/leads/${encodeURIComponent(lead.id)}`, { method: 'PATCH', headers: jsonHeaders(), body: JSON.stringify({ customerId: customer.id }) });
+                await loadAll({ silent: true });
+              },
+            });
+            const prefill = { firstName: lead.firstName || '', lastName: lead.lastName || '', phone: lead.phone || '', email: lead.email || '', serviceAddress: lead.serviceAddress || '' };
+            setTimeout(() => {
+              for (const [key, value] of Object.entries(prefill)) {
+                const el = document.getElementById(`field-${key}`);
+                if (el && value) el.value = value;
+              }
+            }, 0);
+            return;
+          }
+          if (target.dataset.leadQuote) {
+            const lead = await ensureRealLead(target.dataset.leadQuote);
+            openQuoteForm({ lead });
+            return;
+          }
+          if (target.dataset.quoteView) { await openQuoteDetails(target.dataset.quoteView); return; }
+          if (target.dataset.quoteEdit) {
+            const quote = state.quotes.find((item) => item.id === target.dataset.quoteEdit);
+            if (quote) openQuoteForm({ quote });
+            return;
+          }
+          if (target.dataset.jobView) { await openJobDetails(target.dataset.jobView); return; }
+          if (target.dataset.jobEdit) {
+            const job = state.jobs.find((item) => item.id === target.dataset.jobEdit);
+            if (job) openJobForm({ job });
+            return;
+          }
+          if (target.dataset.paymentView) { await openPaymentDetails(target.dataset.paymentView); return; }
+          if (target.dataset.paymentEdit) {
+            const payment = state.payments.find((item) => item.id === target.dataset.paymentEdit);
+            if (payment) openPaymentForm({ payment });
+            return;
+          }
+          if (target.dataset.contractView) { await openContractDetails(target.dataset.contractView); return; }
+          if (target.dataset.contractEdit) {
+            const contract = state.contracts.find((item) => item.id === target.dataset.contractEdit);
+            if (contract) openContractForm({ contract });
+            return;
+          }
+          if (target.dataset.detailAction) { await handleDetailAction(target.dataset.detailAction); return; }
+        } catch (error) {
+          showMessage(error.message || 'Action failed.', 'error');
+          const statusEl = $('entity-form-status');
+          if (statusEl && !$('entity-modal').hidden) statusEl.textContent = error.message || 'Action failed.';
+        }
+      });
+
+      async function handleDetailAction(action) {
+        if (!detailContext) return;
+        const { type, id } = detailContext;
+        if (action === 'edit') {
+          closeModal('details-modal');
+          if (type === 'customer') openCustomerForm({ customer: customerById(id) });
+          else if (type === 'lead') document.querySelector(`[data-lead-edit="${id}"]`)?.click();
+          else if (type === 'quote') openQuoteForm({ quote: state.quotes.find((q) => q.id === id) });
+          else if (type === 'job') openJobForm({ job: state.jobs.find((j) => j.id === id) });
+          else if (type === 'payment') openPaymentForm({ payment: state.payments.find((p) => p.id === id) });
+          return;
+        }
+        if (type === 'lead') {
+          if (action === 'convert-lead') {
+            const lead = await ensureRealLead(id);
+            showMessage('Website enquiry converted to a lead.', 'success');
+            await openLeadDetails(lead.id);
+          } else if (action === 'customer') {
+            await ensureRealLead(id);
+            document.querySelector(`[data-lead-customer="${id}"]`)?.click();
+          } else if (action === 'create-quote') {
+            const lead = await ensureRealLead(id);
+            closeModal('details-modal');
+            openQuoteForm({ lead });
+          } else if (action.startsWith('status-')) {
+            await postStatus(`/api/crm/leads/${encodeURIComponent(id)}/status`, action.slice('status-'.length));
+            showMessage('Lead status updated.', 'success');
+            await openLeadDetails(id);
+          }
+          return;
+        }
+        if (type === 'quote') {
+          if (action === 'accept') { closeModal('details-modal'); openAcceptQuoteForm(state.quotes.find((q) => q.id === id)); return; }
+          if (action === 'convert-job') { closeModal('details-modal'); openJobForm({ quote: state.quotes.find((q) => q.id === id) }); return; }
+          if (action === 'record-payment') { closeModal('details-modal'); openPaymentForm({ preset: { recordFor: `quote:${id}` } }); return; }
+          if (action === 'open-quote') { await openQuoteDetails(id); return; }
+          if (action.startsWith('status-')) {
+            const status = action.slice('status-'.length);
+            openConfirm(`Mark this quote as ${statusLabel(status)}?`, async () => {
+              await postStatus(`/api/crm/quotes/${encodeURIComponent(id)}/status`, status);
+              showMessage('Quote status updated.', 'success');
+              await openQuoteDetails(id);
+            });
+          }
+          return;
+        }
+        if (type === 'job') {
+          if (action === 'reschedule') { closeModal('details-modal'); openRescheduleForm(state.jobs.find((j) => j.id === id)); return; }
+          if (action === 'complete') { closeModal('details-modal'); openCompleteJobForm(state.jobs.find((j) => j.id === id)); return; }
+          if (action === 'record-payment') { closeModal('details-modal'); openPaymentForm({ preset: { recordFor: `job:${id}` } }); return; }
+          if (action === 'open-quote') {
+            const job = state.jobs.find((j) => j.id === id);
+            if (job && job.originQuoteId) await openQuoteDetails(job.originQuoteId);
+            return;
+          }
+          if (action.startsWith('status-')) {
+            const status = action.slice('status-'.length);
+            openConfirm(`Mark this job as ${statusLabel(status)}?`, async () => {
+              const result = await postStatus(`/api/crm/jobs/${encodeURIComponent(id)}/status`, status);
+              if (result.warnings && result.warnings.length) showWarnings(result.warnings, 'Job status updated.');
+              else showMessage('Job status updated.', 'success');
+              await openJobDetails(id);
+            });
+          }
+          return;
+        }
+        if (type === 'customer' && action === 'record-payment') {
+          closeModal('details-modal');
+          openPaymentForm({ preset: { recordFor: `customer:${id}` } });
+        }
+        if (type === 'contract') {
+          if (action === 'edit') {
+            closeModal('details-modal');
+            const contract = state.contracts.find((c) => c.id === id);
+            if (contract) openContractForm({ contract });
+          } else if (action === 'generate-jobs') {
+            closeModal('details-modal');
+            const contract = state.contracts.find((c) => c.id === id);
+            if (contract) {
+              try {
+                const result = await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}/generate-jobs`, { method: 'POST', headers: jsonHeaders() });
+                await loadAll({ silent: true });
+                showMessage(`Generated ${(result.generated || []).length} new job(s) for ${contract.businessName}.`, 'success');
+              } catch (error) {
+                showMessage(error.message || 'Job generation failed.', 'error');
+              }
+            }
+          } else if (action.startsWith('status-')) {
+            const status = action.slice('status-'.length);
+            openConfirm(`Move this contract to ${statusLabel(status)}?`, async () => {
+              await fetchJson(`/api/crm/contracts/${encodeURIComponent(id)}/status`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ status }) });
+              await loadAll({ silent: true });
+              showMessage(`Contract moved to ${statusLabel(status)}.`, 'success');
+              await openContractDetails(id);
+            });
+          }
+        }
+      }
+
+      $('login-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const button = $('login-button');
+        const status = $('login-status');
+        button.disabled = true;
+        status.textContent = 'Checking password…';
+        status.style.color = 'var(--muted)';
+        try {
+          await fetchJson('/api/admin/login', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password }),
+            headers: jsonHeaders(),
+            body: JSON.stringify({ password: $('admin-password').value.trim() }),
           });
-          status.textContent = data.message || 'Login successful.';
-          status.style.color = 'var(--primary-dark)';
-          showAdmin();
-          loadQuotes();
+          $('admin-password').value = '';
+          status.textContent = '';
+          await loadAll({ silent: true });
+          showApp();
+          setSection('overview');
         } catch (error) {
           status.textContent = error.message || 'Incorrect password.';
-          status.style.color = '#b42318';
-          input.focus();
+          status.style.color = 'var(--error)';
         } finally {
           button.disabled = false;
         }
-      }
-
-      async function logoutAdmin() {
-        try {
-          await fetchJson('/api/admin/logout', { method: 'POST' });
-        } catch (error) {
-          // Session cookie is cleared server-side on success; either way, return to login view.
-          console.error(error);
-        }
-        allQuotes = [];
-        closeDetails();
-        $('admin-password').value = '';
-        $('login-status').textContent = '';
+      });
+      $('logout-button').addEventListener('click', async () => {
+        try { await fetchJson('/api/admin/logout', { method: 'POST' }); } catch {}
+        state.customers = []; state.leads = []; state.quotes = []; state.jobs = []; state.payments = [];
         showLogin();
-        $('admin-password').focus();
-      }
-
-      /* ---------- Events ---------- */
-
-      $('admin-login-form').addEventListener('submit', loginAdmin);
-      $('logout-button').addEventListener('click', logoutAdmin);
-      $('retry-button').addEventListener('click', () => loadQuotes());
-
-      $('search-input').addEventListener('input', renderAll);
-      $('service-filter').addEventListener('change', renderAll);
-      $('sort-select').addEventListener('change', renderAll);
-      $('status-filter').addEventListener('change', () => {
-        if (deletedView) {
-          deletedView = false;
-          $('deleted-toggle').setAttribute('aria-pressed', 'false');
-        }
-        renderAll();
       });
 
-      $('deleted-toggle').addEventListener('click', () => {
-        deletedView = !deletedView;
-        $('deleted-toggle').setAttribute('aria-pressed', String(deletedView));
-        renderAll();
-      });
-
-      $('summary-grid').addEventListener('click', (event) => {
-        const card = event.target.closest('[data-status-filter]');
-        if (!card) return;
-        deletedView = false;
-        $('deleted-toggle').setAttribute('aria-pressed', 'false');
-        $('status-filter').value = card.dataset.statusFilter;
-        renderAll();
-      });
-
-      $('export-csv').addEventListener('click', exportCsv);
-      $('undo-button').addEventListener('click', undoLastAction);
-
-      $('submission-body').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-action]');
-        if (!button || button.disabled) return;
-        handleAction(button.dataset.quoteId, button.dataset.action);
-      });
-
-      $('details-actions').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-action]');
-        if (!button || button.disabled) return;
-        handleAction(button.dataset.quoteId, button.dataset.action);
-      });
-
-      $('details-close').addEventListener('click', closeDetails);
-      $('save-notes').addEventListener('click', saveNotes);
-
-      $('confirm-yes').addEventListener('click', () => {
-        const callback = confirmCallback;
-        closeConfirm();
-        if (callback) callback();
-      });
-      $('confirm-cancel').addEventListener('click', closeConfirm);
-
-      [$('details-modal'), $('confirm-modal')].forEach((overlay) => {
-        overlay.addEventListener('click', (event) => {
-          if (event.target === overlay) {
-            if (overlay.id === 'confirm-modal') closeConfirm();
-            else closeDetails();
-          }
-        });
-        overlay.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') {
-            if (overlay.id === 'confirm-modal') closeConfirm();
-            else closeDetails();
-          } else if (event.key === 'Tab') {
-            trapTab(event, overlay.querySelector('.modal-panel'));
-          }
-        });
-      });
-
-      showLogin();
-      loadQuotes();
+      checkSession();
       setInterval(() => {
-        if (!$('details-modal').hidden || !$('confirm-modal').hidden) return;
-        loadQuotes({ silent: true });
-      }, 15000);
+        if (!$('app').hidden && $('entity-modal').hidden && $('details-modal').hidden) {
+          loadAll({ silent: true }).catch(() => {});
+        }
+      }, 30000);
     </script>
   </body>
 </html>

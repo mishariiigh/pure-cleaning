@@ -1,4 +1,5 @@
 const submissionStore = require('../models/submissionStore');
+const { createWebsiteLead } = require('./crmController');
 const { sendQuoteNotification } = require('../utils/mailer');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -80,6 +81,11 @@ async function submitQuoteRequest(req, res) {
 
   try {
     const record = await submissionStore.save(data);
+    try {
+      await createWebsiteLead(record);
+    } catch (leadErr) {
+      console.error('[contact] failed to create CRM lead for submission:', leadErr);
+    }
     const mailResult = await sendQuoteNotification(data);
 
     return res.status(201).json({
