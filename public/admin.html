@@ -239,7 +239,7 @@
               <button type="button" class="btn" id="job-filter-apply">Filter</button>
             </div>
             <div class="table-wrap"><table>
-              <thead><tr><th>Job</th><th>Customer</th><th>Service</th><th>Schedule</th><th>Assigned</th><th>Final / quoted</th><th>Paid / outstanding</th><th>Status</th><th>Actions</th></tr></thead>
+              <thead><tr><th>Job</th><th>Customer</th><th>Service</th><th>Schedule</th><th>Assigned</th><th>Final / quoted</th><th>Paid / outstanding</th><th>Total labour</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody id="jobs-body"></tbody>
             </table></div>
           </div>
@@ -702,12 +702,17 @@
           <td><strong>${escapeHtml(job.service)}</strong><small>${escapeHtml(job.serviceAddress || '')}</small></td>
           <td>${escapeHtml(job.customerName || customerName(job.customerId))}</td>
           <td>${escapeHtml(formatDate(job.scheduledDate))}${job.startTime ? `<small>${escapeHtml(job.startTime)}${job.estimatedDurationMinutes ? ` · ${escapeHtml(job.estimatedDurationMinutes)} min` : ''}</small>` : ''}</td>
-          <td>${job.activeAssignments && job.activeAssignments.length ? job.activeAssignments.map((a) => `${escapeHtml(a.employeeName)} (${escapeHtml(a.status)})`).join(', ') : '—'}</td>
+          <td>${job.activeAssignments && job.activeAssignments.length ? job.activeAssignments.map((a) => {
+            const statusPart = escapeHtml(a.status);
+            const detail = a.status === 'completed' && a.actualDurationMinutes ? ` · ${escapeHtml(a.actualDurationMinutes)} min` : '';
+            return `${escapeHtml(a.employeeName)} (${statusPart}${detail})`;
+          }).join(', ') : '—'}</td>
           <td>${job.finalPrice == null ? '—' : money(job.finalPrice)}<small>quoted ${money(job.quotedAmount)}</small></td>
           <td>${money(job.amountPaid)}<small>outstanding ${money(job.outstandingBalance)} · ${escapeHtml(statusLabel(job.paymentStatus))}</small></td>
+          <td>${job.totalActualDurationMinutes > 0 ? job.totalActualDurationMinutes + ' min' : '—'}</td>
           <td>${badge(job.status)}</td>
           <td><div class="row-actions"><button type="button" class="btn small" data-job-view="${escapeHtml(job.id)}">View</button><button type="button" class="btn small" data-job-edit="${escapeHtml(job.id)}">Edit</button><button type="button" class="btn small primary" data-job-assign="${escapeHtml(job.id)}">Assign</button></div></td>
-        </tr>`).join('') : '<tr><td colspan="8" class="empty">No jobs found.</td></tr>';
+        </tr>`).join('') : '<tr><td colspan="9" class="empty">No jobs found.</td></tr>';
       }
 
       function renderPayments() {
@@ -1972,17 +1977,23 @@
         const acceptedCount = assignments.filter((a) => a.status === 'accepted').length;
         const rejectedCount = assignments.filter((a) => a.status === 'rejected').length;
         const cancelledCount = assignments.filter((a) => a.status === 'cancelled').length;
+        const completedCount = assignments.filter((a) => a.status === 'completed').length;
+        const totalActualMinutes = assignments
+          .filter((a) => a.status === 'completed')
+          .reduce((sum, a) => sum + (Number(a.actualDurationMinutes) || 0), 0);
 
         const summaryParts = [];
         if (pendingCount) summaryParts.push(`${pendingCount} pending`);
         if (acceptedCount) summaryParts.push(`${acceptedCount} accepted`);
         if (rejectedCount) summaryParts.push(`${rejectedCount} rejected`);
         if (cancelledCount) summaryParts.push(`${cancelledCount} cancelled`);
+        if (completedCount) summaryParts.push(`${completedCount} completed`);
+        if (totalActualMinutes > 0) summaryParts.push(`Total actual labour: ${totalActualMinutes} min`);
 
         let html = `<p><strong>Summary:</strong> ${summaryParts.length ? summaryParts.join(', ') : 'No employees assigned.'}</p>`;
 
         if (assignments.length) {
-          html += `<table><thead><tr><th>Employee</th><th>Status</th><th>Assigned</th><th>Responded</th><th>Response note</th><th>Actions</th></tr></thead><tbody>`;
+          html += `<table><thead><tr><th>Employee</th><th>Status</th><th>Assigned</th><th>Completed</th><th>Actual duration</th><th>Response note</th><th>Completion note</th><th>Actions</th></tr></thead><tbody>`;
           html += assignments.map((a) => {
             const emp = a.employee || activeEmployees.get(a.employeeId);
             const empName = emp
@@ -1994,8 +2005,10 @@
               <td><strong>${escapeHtml(empName)}</strong><small>${escapeHtml(empEmail)}</small></td>
               <td>${badge(a.status)}</td>
               <td>${escapeHtml(formatDateTime(a.assignedAt))}</td>
-              <td>${escapeHtml(formatDateTime(a.respondedAt))}</td>
+              <td>${escapeHtml(formatDateTime(a.completedAt))}</td>
+              <td>${a.actualDurationMinutes ? escapeHtml(a.actualDurationMinutes) + ' min' : '—'}</td>
               <td>${escapeHtml(a.responseNote || '—')}</td>
+              <td>${escapeHtml(a.completionNote || '—')}</td>
               <td><div class="row-actions">${canCancel ? `<button type="button" class="btn small danger" data-assign-cancel="${a.id}">Cancel</button>` : '<span class="muted">—</span>'}</div></td>
             </tr>`;
           }).join('');
@@ -2004,7 +2017,7 @@
           html += '<p class="empty">No assignments for this job.</p>';
         }
 
-        const assignedEmployeeIds = new Set(assignments.filter((a) => a.status === 'pending' || a.status === 'accepted').map((a) => a.employeeId));
+        const assignedEmployeeIds = new Set(assignments.filter((a) => a.status === 'pending' || a.status === 'accepted' || a.status === 'completed').map((a) => a.employeeId));
         const availableEmployees = state.employees.filter((e) => e.status === 'active' && !assignedEmployeeIds.has(e.id));
 
         if (availableEmployees.length) {

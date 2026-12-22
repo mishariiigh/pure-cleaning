@@ -465,10 +465,14 @@ async function listMyAssignments(req, res) {
       const view = {
         id: a.id,
         jobId: a.jobId,
+        employeeId: a.employeeId,
         status: a.status,
         assignedAt: a.assignedAt || '',
         respondedAt: a.respondedAt || '',
         responseNote: a.responseNote || '',
+        completedAt: a.completedAt || '',
+        actualDurationMinutes: a.actualDurationMinutes,
+        completionNote: a.completionNote || '',
         job: null,
       };
       if (job) {
@@ -561,6 +565,57 @@ async function rejectMyAssignment(req, res) {
   return res.json({ ok: true, assignment: result.record });
 }
 
+// ---------------------------------------------------------------------------
+// Employee completion endpoint — employees complete only their own accepted
+// assignments; overall job completion is evaluated atomically by storage.
+// ---------------------------------------------------------------------------
+
+async function completeMyAssignment(req, res) {
+  const assignmentId = req.params.id;
+  const employeeId = req.employee.id;
+
+  const assignment = await crmStore.getAssignment(assignmentId);
+  if (!assignment) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (String(assignment.employeeId) !== String(employeeId)) {
+    return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+  }
+  if (assignment.status !== 'accepted') {
+    return res.status(409).json({ ok: false, error: 'Only accepted assignments can be completed.' });
+  }
+
+  const body = req.body || {};
+  const actualDurationMinutes = Number(body.actualDurationMinutes);
+  if (!Number.isInteger(actualDurationMinutes) || actualDurationMinutes < 1 || actualDurationMinutes > 1440) {
+    return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { actualDurationMinutes: 'actualDurationMinutes must be a whole number between 1 and 1440.' } });
+  }
+
+  let completionNote = '';
+  if (body.completionNote !== undefined) {
+    if (typeof body.completionNote !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { completionNote: 'completionNote must be text.' } });
+    }
+    completionNote = body.completionNote.trim();
+    if (completionNote.length > 2000) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { completionNote: 'Completion note is too long (max 2000 characters).' } });
+    }
+  }
+
+  const result = await crmStore.completeAssignment(assignmentId, new Date().toISOString(), actualDurationMinutes, completionNote);
+  if (!result.ok) {
+    if (result.reason === 'not_found') {
+      return res.status(404).json({ ok: false, error: 'Assignment not found.' });
+    }
+    if (result.reason === 'invalid_status') {
+      return res.status(409).json({ ok: false, error: 'Only accepted assignments can be completed.' });
+    }
+    return res.status(500).json({ ok: false, error: 'Unable to complete assignment.' });
+  }
+
+  return res.json({ ok: true, assignment: result.record });
+}
+
 module.exports = {
   requireEmployee,
   listEmployees,
@@ -577,4 +632,5 @@ module.exports = {
   listMyAssignments,
   acceptMyAssignment,
   rejectMyAssignment,
+  completeMyAssignment,
 };

@@ -926,6 +926,123 @@ end
 return cjson.encode({ result = 'ok', record = targetRecord })
 `;
 
+const LUA_COMPLETE_ASSIGNMENT = `
+local assignments = redis.call('LRANGE', KEYS[1], 0, -1)
+local jobs = redis.call('LRANGE', KEYS[2], 0, -1)
+local targetId = ARGV[1]
+local completedAt = ARGV[2]
+local actualDurationMinutes = tonumber(ARGV[3])
+local completionNote = ARGV[4]
+local updatedAt = ARGV[5]
+
+local targetRecord = nil
+local targetIndex = nil
+
+for index = 1, #assignments do
+  local decodeOk, record = pcall(cjson.decode, assignments[index])
+  if decodeOk and type(record) == 'table' then
+    if record.id == targetId then
+      targetRecord = record
+      targetIndex = index
+      break
+    end
+  end
+end
+
+if not targetRecord then
+  return cjson.encode({ result = 'not_found' })
+end
+
+if targetRecord.status ~= 'accepted' then
+  return cjson.encode({ result = 'invalid_status', record = targetRecord })
+end
+
+targetRecord.status = 'completed'
+targetRecord.completedAt = completedAt
+targetRecord.actualDurationMinutes = actualDurationMinutes
+targetRecord.completionNote = completionNote
+targetRecord.updatedAt = updatedAt
+targetRecord.version = (tonumber(targetRecord.version) or 1) + 1
+redis.call('LSET', KEYS[1], targetIndex - 1, cjson.encode(targetRecord))
+
+local jobId = targetRecord.jobId
+
+-- Count assignments by status for job completion rules.
+-- The target assignment was already marked completed above, so count it as
+-- completed (not accepted) exactly once.
+local pendingCount = 0
+local acceptedCount = 0
+local completedCount = 0
+for index = 1, #assignments do
+  local decodeOk, existing = pcall(cjson.decode, assignments[index])
+  if decodeOk and type(existing) == 'table' and existing.jobId == jobId then
+    if existing.id == targetId then
+      completedCount = completedCount + 1
+    elseif existing.status == 'pending' then
+      pendingCount = pendingCount + 1
+    elseif existing.status == 'accepted' then
+      acceptedCount = acceptedCount + 1
+    elseif existing.status == 'completed' then
+      completedCount = completedCount + 1
+    end
+  end
+end
+
+-- Recalculate assignedTo (earliest accepted, or empty string if none)
+local acceptedList = {}
+for index = 1, #assignments do
+  local decodeOk, existing = pcall(cjson.decode, assignments[index])
+  if decodeOk and type(existing) == 'table' and existing.jobId == jobId then
+    if existing.status == 'accepted' then
+      if existing.id ~= targetId then
+        table.insert(acceptedList, existing)
+      end
+    end
+  end
+end
+
+table.sort(acceptedList, function(a, b)
+  local atA = a.assignedAt or ''
+  local atB = b.assignedAt or ''
+  if atA < atB then return true end
+  if atA > atB then return false end
+  return (a.id or '') < (b.id or '')
+end)
+
+local assignedTo = #acceptedList > 0 and acceptedList[1].employeeId or ''
+
+-- Update the job atomically
+local jobResult = nil
+for index = 1, #jobs do
+  local decodeOk, job = pcall(cjson.decode, jobs[index])
+  if decodeOk and type(job) == 'table' and job.id == jobId then
+    local jobChanged = false
+    if job.status ~= 'completed' and job.status ~= 'cancelled' and job.status ~= 'no_show' and job.status ~= 'in_progress' and job.status ~= 'confirmed' then
+      if completedCount > 0 and pendingCount == 0 and acceptedCount == 0 then
+        job.status = 'completed'
+        job.completedAt = updatedAt
+        job.updatedAt = updatedAt
+        job.version = (tonumber(job.version) or 1) + 1
+        jobChanged = true
+      end
+      if job.assignedTo ~= assignedTo then
+        job.assignedTo = assignedTo
+        job.updatedAt = updatedAt
+        job.version = (tonumber(job.version) or 1) + 1
+        jobChanged = true
+      end
+      if jobChanged then
+        redis.call('LSET', KEYS[2], index - 1, cjson.encode(job))
+      end
+    end
+    jobResult = job
+    break
+  end
+end
+
+return cjson.encode({ result = 'ok', record = targetRecord, job = jobResult })
+`;
+
 function storageError(code, message) {
   const error = new Error(message);
   error.code = code;
@@ -2461,6 +2578,61 @@ function cancelAssignmentLocal(id) {
   };
 }
 
+function completeAssignmentLocal(id, completedAt, actualDurationMinutes, completionNote) {
+  const db = readLocalDbSync();
+  const assignments = db.assignments || [];
+
+  const index = assignments.findIndex((item) => item && item.id === id);
+  if (index === -1) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  const current = assignments[index];
+  if (current.status !== 'accepted') {
+    return { ok: false, reason: 'invalid_status', record: normalizeRecord('assignments', current) };
+  }
+
+  const next = {
+    ...current,
+    status: 'completed',
+    completedAt: completedAt || new Date().toISOString(),
+    actualDurationMinutes: Number(actualDurationMinutes),
+    completionNote: completionNote !== undefined ? completionNote : '',
+    updatedAt: new Date().toISOString(),
+    version: Number.isInteger(current.version) && current.version > 0 ? current.version + 1 : 1,
+  };
+
+  assignments[index] = next;
+  recalculateAssignedToInDb(db, current.jobId);
+
+  const jobAssignments = assignments.filter((item) => item && item.jobId === current.jobId);
+  const pendingCount = jobAssignments.filter((a) => a.status === 'pending').length;
+  const acceptedCount = jobAssignments.filter((a) => a.status === 'accepted').length;
+  const completedCount = jobAssignments.filter((a) => a.status === 'completed').length;
+
+  const jobIndex = db.jobs.findIndex((item) => item && item.id === current.jobId);
+  if (jobIndex !== -1) {
+    const job = db.jobs[jobIndex];
+    const protectedJobStatuses = new Set(['completed', 'cancelled', 'no_show', 'in_progress', 'confirmed']);
+    if (!protectedJobStatuses.has(job.status) && completedCount > 0 && pendingCount === 0 && acceptedCount === 0) {
+      job.status = 'completed';
+      job.completedAt = new Date().toISOString();
+      job.updatedAt = new Date().toISOString();
+      job.version = Number.isInteger(job.version) && job.version > 0 ? job.version + 1 : 1;
+    }
+  }
+
+  db.assignments = assignments;
+  writeLocalDbSync(db);
+
+  const jobRecord = db.jobs.find((item) => item && item.id === current.jobId);
+  return {
+    ok: true,
+    record: normalizeRecord('assignments', next),
+    job: jobRecord ? normalizeRecord('jobs', jobRecord) : null,
+  };
+}
+
 async function createAssignments(records) {
   if (!Array.isArray(records) || records.length === 0) {
     return { ok: true, created: [] };
@@ -2650,6 +2822,46 @@ async function cancelAssignment(id) {
   }
 }
 
+async function completeAssignment(id, completedAt, actualDurationMinutes, completionNote) {
+  if (!process.env.VERCEL) {
+    return completeAssignmentLocal(id, completedAt, actualDurationMinutes, completionNote);
+  }
+
+  const luaResult = parseLuaResult(await runUpstashCommand([
+    'EVAL',
+    LUA_COMPLETE_ASSIGNMENT,
+    '2',
+    COLLECTIONS.assignments.key,
+    COLLECTIONS.jobs.key,
+    id,
+    completedAt || new Date().toISOString(),
+    String(actualDurationMinutes),
+    completionNote !== undefined ? completionNote : '',
+    new Date().toISOString(),
+  ]));
+
+  switch (luaResult.result) {
+    case 'ok':
+      return {
+        ok: true,
+        record: normalizeRecord('assignments', luaResult.record),
+        job: luaResult.job ? normalizeRecord('jobs', luaResult.job) : null,
+      };
+    case 'not_found':
+      return { ok: false, reason: 'not_found' };
+    case 'invalid_status':
+      return {
+        ok: false,
+        reason: 'invalid_status',
+        record: normalizeRecord('assignments', luaResult.record),
+      };
+    case 'invalid_field':
+      return { ok: false, reason: 'invalid_field' };
+    default:
+      throw storageUpstreamError();
+  }
+}
+
 async function recalculateAssignedTo(jobId) {
   if (!process.env.VERCEL) {
     const db = readLocalDbSync();
@@ -2710,6 +2922,7 @@ module.exports = {
   updateContractLease,
   acceptAssignment,
   cancelAssignment,
+  completeAssignment,
   rejectAssignment,
   redeemInvite,
 };

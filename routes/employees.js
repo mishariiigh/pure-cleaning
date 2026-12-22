@@ -40,6 +40,7 @@ router.get('/me', employees.requireEmployee, employees.employeeMe);
 router.get('/assignments', employees.requireEmployee, employees.listMyAssignments);
 router.post('/assignments/:id/accept', employees.requireEmployee, employees.acceptMyAssignment);
 router.post('/assignments/:id/reject', employees.requireEmployee, employees.rejectMyAssignment);
+router.post('/assignments/:id/complete', employees.requireEmployee, employees.completeMyAssignment);
 
 module.exports = router;
 module.exports.requireAdmin = requireAdmin;

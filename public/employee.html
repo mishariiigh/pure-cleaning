@@ -212,6 +212,93 @@
       }
       .job-actions .btn-reject:hover { background: #b03a2e; }
       .job-actions .btn-reject:disabled { opacity: 0.65; cursor: not-allowed; }
+      .job-actions .btn-complete {
+        background: var(--aqua-dark);
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 0.7rem 1.2rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        flex: 1;
+      }
+      .job-actions .btn-complete:hover { background: #1b7a3d; }
+      .job-actions .btn-complete:disabled { opacity: 0.65; cursor: not-allowed; }
+      .complete-form {
+        margin-top: 0.75rem;
+        padding: 1rem;
+        background: var(--gray-bg);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+      }
+      .complete-form .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        margin: 0;
+      }
+      .complete-form .form-group label {
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+      }
+      .complete-form .form-group input,
+      .complete-form .form-group textarea {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0.6rem;
+        font: inherit;
+        background: var(--white);
+        box-sizing: border-box;
+      }
+      .complete-form .form-actions {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.25rem;
+      }
+      .complete-form .btn-complete-submit {
+        background: var(--aqua-dark);
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 0.7rem 1.2rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        flex: 1;
+      }
+      .complete-form .btn-complete-submit:hover { background: #1b7a3d; }
+      .complete-form .btn-complete-submit:disabled { opacity: 0.65; cursor: not-allowed; }
+      .complete-form .btn-complete-cancel {
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 0.7rem 1.2rem;
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        flex: 1;
+      }
+      .complete-form .btn-complete-cancel:hover { background: var(--line); }
+      .complete-status { margin-top: 0.5rem; min-height: 1.4rem; }
+      .completed-badge {
+        display: inline-block;
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        background: #DDF4E4;
+        color: #1b7a3d;
+      }
       .jobs-empty { text-align: center; color: var(--muted); padding: 2rem; }
       .jobs-loading { text-align: center; color: var(--muted); padding: 2rem; }
       .jobs-error { text-align: center; color: var(--error); padding: 2rem; font-weight: 600; }
@@ -474,14 +561,18 @@
           const job = a.job || {};
           const isPending = a.status === 'pending';
           const isAccepted = a.status === 'accepted';
+          const isCompleted = a.status === 'completed';
           const isRejected = a.status === 'rejected';
           const isCancelled = a.status === 'cancelled';
           const statusClass = `job-status-${a.status}`;
           const assignedAt = a.assignedAt ? formatDateTime(a.assignedAt) : '—';
           const respondedAt = a.respondedAt ? formatDateTime(a.respondedAt) : '—';
           const responseNote = a.responseNote ? `<div class="response-note"><strong>Response note:</strong> ${escapeHtml(a.responseNote)}</div>` : '';
+          const completionNote = a.completionNote ? `<div class="response-note"><strong>Completion note:</strong> ${escapeHtml(a.completionNote)}</div>` : '';
           const instructions = job.instructions ? `<div class="job-instructions">${escapeHtml(job.instructions)}</div>` : '';
           const duration = job.estimatedDurationMinutes ? `${escapeHtml(job.estimatedDurationMinutes)} minutes` : '—';
+          const actualDuration = a.actualDurationMinutes ? `${escapeHtml(a.actualDurationMinutes)} minutes` : '—';
+          const completedAt = a.completedAt ? formatDateTime(a.completedAt) : '—';
           const scheduled = job.scheduledDate ? `${escapeHtml(formatDate(job.scheduledDate))}${job.startTime ? ` · ${escapeHtml(job.startTime)}` : ''}` : '—';
           return `
             <div class="job-card" data-assignment-id="${escapeHtml(a.id)}">
@@ -498,11 +589,33 @@
               ${instructions}
               <div style="margin-top:0.5rem;"><span class="meta-label">Response</span><span class="meta-value">${escapeHtml(respondedAt)}</span></div>
               ${responseNote}
+              ${isCompleted ? `
+                <div style="margin-top:0.5rem;"><span class="meta-label">Completed</span><span class="meta-value">${escapeHtml(completedAt)}</span></div>
+                <div style="margin-top:0.5rem;"><span class="meta-label">Actual duration</span><span class="meta-value">${escapeHtml(actualDuration)}</span></div>
+                ${completionNote}
+              ` : ''}
               <div class="job-actions">
                 ${isPending ? `
                   <button type="button" class="btn-accept" data-job-accept="${escapeHtml(a.id)}">Accept</button>
                   <button type="button" class="btn-reject" data-job-reject="${escapeHtml(a.id)}">Reject</button>
-                ` : isAccepted ? `<span style="color:var(--green-dark);font-weight:700;">Accepted</span>` : isRejected ? `<span style="color:var(--error);font-weight:700;">Rejected</span>` : `<span style="color:#666;font-weight:700;">Cancelled</span>`}
+                ` : isAccepted ? `
+                  <button type="button" class="btn-complete" data-job-complete="${escapeHtml(a.id)}">Mark as Completed</button>
+                  <div id="complete-form-${escapeHtml(a.id)}" class="complete-form" hidden>
+                    <div class="form-group">
+                      <label>Actual duration (minutes)</label>
+                      <input type="number" id="complete-duration-${escapeHtml(a.id)}" min="1" max="1440" required />
+                    </div>
+                    <div class="form-group">
+                      <label>Completion note (optional)</label>
+                      <textarea id="complete-note-${escapeHtml(a.id)}" maxlength="2000"></textarea>
+                    </div>
+                    <div class="form-actions">
+                      <button type="button" class="btn-complete-submit" data-complete-submit="${escapeHtml(a.id)}">Confirm</button>
+                      <button type="button" class="btn-complete-cancel" data-complete-cancel="${escapeHtml(a.id)}">Cancel</button>
+                    </div>
+                    <div id="complete-status-${escapeHtml(a.id)}" class="complete-status"></div>
+                  </div>
+                ` : isCompleted ? `<span class="completed-badge">Completed</span>` : isRejected ? `<span style="color:var(--error);font-weight:700;">Rejected</span>` : `<span style="color:#666;font-weight:700;">Cancelled</span>`}
               </div>
             </div>
           `;
@@ -543,6 +656,32 @@
         }
       }
 
+      async function handleComplete(assignmentId, duration, note) {
+        const submitBtn = document.querySelector(`[data-complete-submit="${escapeHtml(assignmentId)}"]`);
+        const cancelBtn = document.querySelector(`[data-complete-cancel="${escapeHtml(assignmentId)}"]`);
+        const statusEl = document.getElementById(`complete-status-${escapeHtml(assignmentId)}`);
+        if (submitBtn) submitBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        if (statusEl) statusEl.textContent = '';
+        try {
+          await fetchJson(`/api/portal/assignments/${encodeURIComponent(assignmentId)}/complete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ actualDurationMinutes: duration, completionNote: note || '' }),
+          });
+          const form = document.getElementById(`complete-form-${escapeHtml(assignmentId)}`);
+          if (form) form.hidden = true;
+          loadJobs();
+        } catch (err) {
+          if (submitBtn) submitBtn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+          if (statusEl) {
+            statusEl.textContent = err.message || 'Unable to complete assignment.';
+            statusEl.className = 'complete-status error';
+          }
+        }
+      }
+
       // Tab switching for Profile / My Jobs
       document.querySelectorAll('.jobs-tab').forEach((tab) => {
         tab.addEventListener('click', () => switchJobsTab(tab.dataset.jobsTab));
@@ -560,6 +699,54 @@
         if (rejectBtn) {
           event.preventDefault();
           handleReject(rejectBtn.dataset.jobReject);
+          return;
+        }
+        const completeBtn = event.target.closest('[data-job-complete]');
+        if (completeBtn) {
+          event.preventDefault();
+          const form = document.getElementById(`complete-form-${escapeHtml(completeBtn.dataset.jobComplete)}`);
+          if (form) {
+            form.hidden = false;
+            const durationInput = document.getElementById(`complete-duration-${escapeHtml(completeBtn.dataset.jobComplete)}`);
+            const noteInput = document.getElementById(`complete-note-${escapeHtml(completeBtn.dataset.jobComplete)}`);
+            if (durationInput) durationInput.value = '';
+            if (noteInput) noteInput.value = '';
+            const statusEl = document.getElementById(`complete-status-${escapeHtml(completeBtn.dataset.jobComplete)}`);
+            if (statusEl) { statusEl.textContent = ''; statusEl.className = 'complete-status'; }
+            completeBtn.disabled = true;
+          }
+          return;
+        }
+        const submitBtn = event.target.closest('[data-complete-submit]');
+        if (submitBtn) {
+          event.preventDefault();
+          const assignmentId = submitBtn.dataset.completeSubmit;
+          const durationInput = document.getElementById(`complete-duration-${escapeHtml(assignmentId)}`);
+          const noteInput = document.getElementById(`complete-note-${escapeHtml(assignmentId)}`);
+          const duration = durationInput ? parseInt(durationInput.value, 10) : NaN;
+          const note = noteInput ? noteInput.value.trim() : '';
+          if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
+            const statusEl = document.getElementById(`complete-status-${escapeHtml(assignmentId)}`);
+            if (statusEl) {
+              statusEl.textContent = 'Duration must be a whole number between 1 and 1440.';
+              statusEl.className = 'complete-status error';
+            }
+            return;
+          }
+          handleComplete(assignmentId, duration, note);
+          return;
+        }
+        const cancelBtn = event.target.closest('[data-complete-cancel]');
+        if (cancelBtn) {
+          event.preventDefault();
+          const assignmentId = cancelBtn.dataset.completeCancel;
+          const form = document.getElementById(`complete-form-${escapeHtml(assignmentId)}`);
+          const completeBtn = document.querySelector(`[data-job-complete="${escapeHtml(assignmentId)}"]`);
+          if (form) form.hidden = true;
+          if (completeBtn) completeBtn.disabled = false;
+          const statusEl = document.getElementById(`complete-status-${escapeHtml(assignmentId)}`);
+          if (statusEl) { statusEl.textContent = ''; statusEl.className = 'complete-status'; }
+          return;
         }
       });
 

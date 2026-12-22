@@ -1544,7 +1544,7 @@ async function listJobs(req, res) {
     }
     const assignmentsByJob = new Map();
     for (const a of assignments) {
-      if (a.status === 'pending' || a.status === 'accepted') {
+      if (a.status === 'pending' || a.status === 'accepted' || a.status === 'completed') {
         const list = assignmentsByJob.get(a.jobId) || [];
         const emp = employeeById.get(a.employeeId);
         list.push({
@@ -1553,6 +1553,9 @@ async function listJobs(req, res) {
           employeeName: emp ? emp.name : 'Unknown employee',
           status: a.status,
           assignedAt: a.assignedAt || '',
+          completedAt: a.completedAt || '',
+          actualDurationMinutes: a.actualDurationMinutes,
+          completionNote: a.completionNote || '',
         });
         assignmentsByJob.set(a.jobId, list);
       }
@@ -1566,6 +1569,9 @@ async function listJobs(req, res) {
       .map((item) => {
         const job = jobView(item, { customer: customerById.get(item.customerId) || null, payments });
         job.activeAssignments = assignmentsByJob.get(item.id) || [];
+        const completedAssignments = (job.activeAssignments || []).filter((a) => a.status === 'completed');
+        const totalActualDurationMinutes = completedAssignments.reduce((sum, a) => sum + (Number(a.actualDurationMinutes) || 0), 0);
+        job.totalActualDurationMinutes = totalActualDurationMinutes;
         return job;
       })
       .filter((job) => !status || job.status === status)

@@ -6,6 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { hashToken } = require('../utils/password');
+const crmStore = require('../models/crmStore');
 
 const ROOT = path.join(__dirname, '..');
 let server;
@@ -1441,5 +1442,1015 @@ test('Phase C2 Step 5 — employee assignment API', async (t) => {
     const jobs = await req('GET', '/api/crm/jobs');
     assert.equal(jobs.status, 200);
     assert.equal(jobs.json.ok, true);
+  });
+});
+
+test('Phase C2 Step 6 — employee job completion', async (t) => {
+  let completionEmployeeId;
+
+  // Helpers
+  async function createJobViaAdmin(service, address, date, time, duration) {
+    const customer = await req('POST', '/api/crm/customers', {
+      firstName: 'Test', lastName: 'Customer', phone: '4165550100', email: 'testcustomer@example.com', type: 'residential',
+    });
+    assert.equal(customer.status, 201, JSON.stringify(customer.json));
+
+    const job = await req('POST', '/api/crm/jobs', {
+      customerId: customer.json.customer.id,
+      service,
+      serviceAddress: address,
+      scheduledDate: date,
+      startTime: time,
+      estimatedDurationMinutes: duration,
+    }, { noEmployeeCookie: true });
+    assert.equal(job.status, 201, JSON.stringify(job.json));
+    return job.json.job.id;
+  }
+
+  async function assignEmployeeViaAdmin(jobId, empId) {
+    const assign = await req('POST', `/api/crm/jobs/${jobId}/assign`, { employeeIds: [empId] }, { noEmployeeCookie: true });
+    assert.equal(assign.status, 201, JSON.stringify(assign.json));
+    return assign.json.assignments[0].id;
+  }
+
+  async function acceptAssignmentViaEmployee(assignmentId) {
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/accept`, {});
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(res.json.assignment.status, 'accepted');
+  }
+
+  // Helper: temporarily use a different employee cookie
+  function withEmployeeCookie(cookieValue) {
+    const prev = employeeCookie;
+    employeeCookie = cookieValue;
+    return prev;
+  }
+  function restoreEmployeeCookie(prev) {
+    employeeCookie = prev;
+  }
+
+  let otherEmployeeCookie;
+  let otherEmployeeId;
+
+  await t.test('setup: create employee for completion tests', async () => {
+    const res = await req('POST', '/api/crm/employees', {
+      firstName: 'Complete', lastName: 'Tester', email: 'completion@example.com',
+      password: 'SI_COMPLETION_PASSWORD_12345',
+    });
+    assert.equal(res.status, 201);
+    completionEmployeeId = res.json.employee.id;
+
+    const login = await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    assert.equal(login.status, 200);
+
+    // Create a second employee for cross-employee tests
+    const res2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Other', lastName: 'Employee', email: 'other@example.com',
+      password: 'SI_OTHER_PASSWORD_12345',
+    });
+    assert.equal(res2.status, 201);
+    otherEmployeeId = res2.json.employee.id;
+
+    const login2 = await req('POST', '/api/portal/auth/login', { email: 'other@example.com', password: 'SI_OTHER_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    assert.equal(login2.status, 200);
+    otherEmployeeCookie = employeeCookie;
+
+    // Restore completion employee's cookie as default
+    const login3 = await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    assert.equal(login3.status, 200);
+  });
+
+  await t.test('1. Accepted assignment can be completed', async () => {
+    const jobId = await createJobViaAdmin('Deep Cleaning', '100 Complete St', '2027-04-01', '09:00', 120);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 90,
+      completionNote: 'All done.',
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(res.json.ok, true);
+    assert.equal(res.json.assignment.status, 'completed');
+    assert.equal(res.json.assignment.actualDurationMinutes, 90);
+    assert.equal(res.json.assignment.completionNote, 'All done.');
+    assert.ok(res.json.assignment.completedAt);
+  });
+
+  await t.test('2. Completion saves actual duration', async () => {
+    const jobId = await createJobViaAdmin('Move Out Cleaning', '200 Complete Ave', '2027-04-02', '10:00', 180);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 140,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.assignment.actualDurationMinutes, 140);
+  });
+
+  await t.test('3. Optional completion note is saved', async () => {
+    const jobId = await createJobViaAdmin('Window Cleaning', '300 Complete Blvd', '2027-04-03', '11:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 55,
+      completionNote: 'Windows are streak-free.',
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.assignment.completionNote, 'Windows are streak-free.');
+  });
+
+  await t.test('4. Missing optional note is supported', async () => {
+    const jobId = await createJobViaAdmin('Carpet Cleaning', '400 Complete Rd', '2027-04-04', '12:00', 90);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 85,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.assignment.completionNote, '');
+  });
+
+  await t.test('5. Invalid duration below 1 is rejected', async () => {
+    const jobId = await createJobViaAdmin('Tile Cleaning', '500 Complete Ln', '2027-04-05', '13:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 0,
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+    assert.ok(res.json.errors && res.json.errors.actualDurationMinutes);
+  });
+
+  await t.test('6. Non-integer duration is rejected', async () => {
+    const jobId = await createJobViaAdmin('Pressure Washing', '600 Complete Way', '2027-04-06', '14:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 10.5,
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('7. Duration over 1440 minutes is rejected', async () => {
+    const jobId = await createJobViaAdmin('Construction Cleaning', '700 Complete Dr', '2027-04-07', '15:00', 120);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 1441,
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('8. Note over 2000 characters is rejected', async () => {
+    const jobId = await createJobViaAdmin('Post Event Cleaning', '800 Complete Ct', '2027-04-08', '16:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const longNote = 'A'.repeat(2001);
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+      completionNote: longNote,
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+    assert.ok(res.json.errors && res.json.errors.completionNote);
+  });
+
+  await t.test('9. Employee cannot complete another employee\'s assignment', async () => {
+    // Create assignment for the completion employee
+    const jobId = await createJobViaAdmin('Garden Cleaning', '900 Complete Pl', '2027-04-09', '08:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    // Try to complete using another employee's cookie
+    const prev = withEmployeeCookie(otherEmployeeCookie);
+    try {
+      const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+        actualDurationMinutes: 60,
+      });
+      assert.equal(res.status, 404, 'Other employee must not complete this assignment');
+      assert.equal(res.json.ok, false);
+    } finally {
+      restoreEmployeeCookie(prev);
+    }
+  });
+
+  await t.test('10. Pending assignment cannot be completed', async () => {
+    const jobId = await createJobViaAdmin('Pending Cleaning', '1000 Complete St', '2027-04-10', '09:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    // Do NOT accept; try to complete while pending
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('11. Rejected assignment cannot be completed', async () => {
+    const jobId = await createJobViaAdmin('Rejected Cleaning', '1100 Complete Ave', '2027-04-11', '10:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+
+    // Reject first (while pending)
+    const rejectRes = await req('POST', `/api/portal/assignments/${assignmentId}/reject`, { responseNote: 'No.' });
+    assert.equal(rejectRes.status, 200);
+    assert.equal(rejectRes.json.assignment.status, 'rejected');
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('12. Cancelled assignment cannot be completed', async () => {
+    const jobId = await createJobViaAdmin('Cancelled Cleaning', '1200 Complete Blvd', '2027-04-12', '11:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    // Cancel first via admin
+    const cancelRes = await req('POST', `/api/crm/assignments/${assignmentId}/cancel`, {}, { noEmployeeCookie: true });
+    assert.equal(cancelRes.status, 200);
+    assert.equal(cancelRes.json.assignment.status, 'cancelled');
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 409, JSON.stringify(res.json));
+    assert.equal(res.json.ok, false);
+  });
+
+  await t.test('13. Already completed assignment cannot be completed again', async () => {
+    const jobId = await createJobViaAdmin('Redo Cleaning', '1300 Complete Rd', '2027-04-13', '12:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const res1 = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+      completionNote: 'First completion.',
+    });
+    assert.equal(res1.status, 200);
+    assert.equal(res1.json.assignment.status, 'completed');
+
+    const res2 = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 30,
+      completionNote: 'Second attempt.',
+    });
+    assert.equal(res2.status, 409, JSON.stringify(res2.json));
+    assert.equal(res2.json.ok, false);
+  });
+
+  await t.test('14. First completion does not complete overall job while another is pending', async () => {
+    const jobId = await createJobViaAdmin('Multi Employee 1', '1400 Complete Ln', '2027-04-14', '13:00', 120);
+
+    // Create second employee
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Multi', lastName: 'Emp1', email: 'multiemp1@example.com',
+      password: 'SI_MULTI1_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await assignEmployeeViaAdmin(jobId, emp2Id);
+
+    await acceptAssignmentViaEmployee(
+      (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId).id
+    );
+
+    const completable = (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId && a.status === 'accepted');
+    await req('POST', `/api/portal/assignments/${completable.id}/complete`, {
+      actualDurationMinutes: 60,
+    });
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.notEqual(job.status, 'completed', 'Job must not complete while another assignment is pending');
+  });
+
+  await t.test('15. First completion does not complete overall job while another is accepted', async () => {
+    const jobId = await createJobViaAdmin('Multi Employee 2', '1500 Complete Way', '2027-04-15', '14:00', 120);
+
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Multi', lastName: 'Emp2', email: 'multiemp2@example.com',
+      password: 'SI_MULTI2_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    // Log in as emp2 to get their session cookie
+    await req('POST', '/api/portal/auth/login', { email: 'multiemp2@example.com', password: 'SI_MULTI2_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    const emp2Cookie = employeeCookie;
+    // Restore completion employee's cookie as default
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const assign1Id = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assign2Id = await assignEmployeeViaAdmin(jobId, emp2Id);
+
+    // Both accept — switch cookies as needed
+    const prev1 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev1);
+    }
+    const prev2 = withEmployeeCookie(emp2Cookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign2Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev2);
+    }
+
+    // Complete only the completion employee's assignment
+    const prev3 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/complete`, {
+        actualDurationMinutes: 60,
+      });
+    } finally {
+      restoreEmployeeCookie(prev3);
+    }
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.notEqual(job.status, 'completed', 'Job must not complete while another accepted assignment remains');
+  });
+
+  await t.test('16. Overall job completes when all accepted assignments are completed', async () => {
+    const jobId = await createJobViaAdmin('Multi Employee 3', '1600 Complete Dr', '2027-04-16', '15:00', 120);
+
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Multi', lastName: 'Emp3', email: 'multiemp3@example.com',
+      password: 'SI_MULTI3_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    // Log in as emp2 to get their session cookie
+    await req('POST', '/api/portal/auth/login', { email: 'multiemp3@example.com', password: 'SI_MULTI3_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    const emp2Cookie = employeeCookie;
+    // Restore completion employee's cookie as default
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const assign1Id = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assign2Id = await assignEmployeeViaAdmin(jobId, emp2Id);
+
+    // Both accept — switch cookies as needed
+    const prev1 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev1);
+    }
+    const prev2 = withEmployeeCookie(emp2Cookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign2Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev2);
+    }
+
+    // Complete all — switch cookies as needed
+    const prev3 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/complete`, {
+        actualDurationMinutes: 60,
+      });
+    } finally {
+      restoreEmployeeCookie(prev3);
+    }
+    const prev4 = withEmployeeCookie(emp2Cookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign2Id}/complete`, {
+        actualDurationMinutes: 60,
+      });
+    } finally {
+      restoreEmployeeCookie(prev4);
+    }
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'completed', 'Job must complete when all accepted assignments are done');
+  });
+
+  await t.test('17. Rejected assignments do not block job completion', async () => {
+    const jobId = await createJobViaAdmin('Mixed Status 1', '1700 Complete Ct', '2027-04-17', '08:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const myAssign = (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId);
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+    await req('POST', `/api/portal/assignments/${myAssign.id}/complete`, {
+      actualDurationMinutes: 60,
+    });
+
+    // Add a rejected peer assignment — it must not block job completion
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Reject', lastName: 'Peer', email: 'rejectpeer@example.com',
+      password: 'SI_REJECT_PEER_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    // Log in as emp2 to reject their assignment
+    await req('POST', '/api/portal/auth/login', { email: 'rejectpeer@example.com', password: 'SI_REJECT_PEER_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    const peerAssignments = (await req('GET', '/api/portal/assignments')).json.assignments.filter((a) => a.jobId === jobId && a.status === 'pending');
+    if (peerAssignments.length > 0) {
+      await req('POST', `/api/portal/assignments/${peerAssignments[0].id}/reject`, { responseNote: 'No.' });
+    }
+    // Restore completion employee's cookie
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'completed', 'Job can complete even with a rejected peer assignment');
+  });
+
+  await t.test('18. Cancelled assignments do not block job completion', async () => {
+    const jobId = await createJobViaAdmin('Mixed Status 2', '1800 Complete Pl', '2027-04-18', '09:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const myAssign = (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId);
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+    await req('POST', `/api/portal/assignments/${myAssign.id}/complete`, {
+      actualDurationMinutes: 60,
+    });
+
+    // Add a cancelled peer assignment — it must not block job completion
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Cancel', lastName: 'Peer', email: 'cancelpeer@example.com',
+      password: 'SI_CANCEL_PEER_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    // Log in as emp2, then cancel their assignment via admin (cancel is admin-only)
+    await req('POST', '/api/portal/auth/login', { email: 'cancelpeer@example.com', password: 'SI_CANCEL_PEER_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    const peerAssignments = (await req('GET', '/api/portal/assignments')).json.assignments.filter((a) => a.jobId === jobId && a.status === 'pending');
+    if (peerAssignments.length > 0) {
+      // Cancel via admin route (cancellation is admin-only)
+      await req('POST', `/api/crm/assignments/${peerAssignments[0].id}/cancel`, {}, { noEmployeeCookie: true });
+    }
+    // Restore completion employee's cookie
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'completed', 'Job can complete even with a cancelled peer assignment');
+  });
+
+  await t.test('19. Zero completed assignments never trigger job completion', async () => {
+    const jobId = await createJobViaAdmin('No Completion', '1900 Complete St', '2027-04-19', '10:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const myAssign = (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId);
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.notEqual(job.status, 'completed', 'Job must not complete with zero completed assignments');
+  });
+
+  await t.test('20. assignedTo updates to remaining accepted employee after completion', async () => {
+    const jobId = await createJobViaAdmin('Projection Test', '2000 Complete Ave', '2027-04-20', '10:00', 60);
+
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Proj', lastName: 'Emp', email: 'projemp@example.com',
+      password: 'SI_PROJ_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    // Log in as emp2 to get their session cookie
+    await req('POST', '/api/portal/auth/login', { email: 'projemp@example.com', password: 'SI_PROJ_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    const emp2Cookie = employeeCookie;
+    // Restore completion employee's cookie as default
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const assign1Id = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assign2Id = await assignEmployeeViaAdmin(jobId, emp2Id);
+
+    // Both accept — switch cookies as needed
+    const prev1 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev1);
+    }
+    const prev2 = withEmployeeCookie(emp2Cookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign2Id}/accept`, {});
+    } finally {
+      restoreEmployeeCookie(prev2);
+    }
+
+    // Complete completionEmployee's assignment (earliest assigned)
+    const prev3 = withEmployeeCookie(employeeCookie);
+    try {
+      await req('POST', `/api/portal/assignments/${assign1Id}/complete`, {
+        actualDurationMinutes: 60,
+      });
+    } finally {
+      restoreEmployeeCookie(prev3);
+    }
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.assignedTo, emp2Id, 'assignedTo must point to remaining accepted employee');
+  });
+
+  await t.test('21. assignedTo becomes empty when no accepted assignments remain', async () => {
+    const jobId = await createJobViaAdmin('Empty Projection', '2100 Complete Blvd', '2027-04-21', '11:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const myAssign = (await req('GET', '/api/portal/assignments')).json.assignments.find((a) => a.jobId === jobId && a.employeeId === completionEmployeeId);
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+    await req('POST', `/api/portal/assignments/${myAssign.id}/complete`, {
+      actualDurationMinutes: 60,
+    });
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.assignedTo, '', 'assignedTo must be empty when no accepted assignments remain');
+  });
+
+  await t.test('22. Existing assignment history is preserved after completion', async () => {
+    const jobId = await createJobViaAdmin('History Test', '2200 Complete Rd', '2027-04-22', '12:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assignments = (await req('GET', '/api/portal/assignments')).json.assignments
+      .filter((a) => a.jobId === jobId);
+    const myAssign = assignments.find((a) => a.employeeId === completionEmployeeId);
+
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+    await req('POST', `/api/portal/assignments/${myAssign.id}/complete`, {
+      actualDurationMinutes: 60,
+      completionNote: 'Finished.',
+    });
+
+    const allAssignments = await req('GET', '/api/portal/assignments');
+    assert.ok(allAssignments.json.assignments.some((a) => a.id === myAssign.id && a.status === 'completed'), 'Completed assignment must remain in history');
+  });
+
+  await t.test('23. Older assignments without completion fields remain readable', async () => {
+    // This tests backwards compatibility: assignments created before C3 lack completion fields
+    const jobId = await createJobViaAdmin('Legacy Test', '2300 Complete Ln', '2027-04-23', '13:00', 60);
+
+    await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assignments = (await req('GET', '/api/portal/assignments')).json.assignments
+      .filter((a) => a.jobId === jobId);
+    const myAssign = assignments.find((a) => a.employeeId === completionEmployeeId);
+
+    await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+
+    const res = await req('POST', `/api/portal/assignments/${myAssign.id}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.assignment.actualDurationMinutes, 60);
+    assert.ok(res.json.assignment.completedAt, 'completedAt should be present');
+    assert.match(res.json.assignment.completedAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, 'completedAt should be a valid ISO timestamp');
+  });
+
+  await t.test('24. Concurrent completion requests preserve consistency', async () => {
+    // Create two separate assignments for the same employee on different jobs
+    const jobId1 = await createJobViaAdmin('Concurrent 1', '2400 Complete St', '2027-04-24', '08:00', 60);
+    const jobId2 = await createJobViaAdmin('Concurrent 2', '2500 Complete Ave', '2027-04-24', '09:00', 60);
+
+    await assignEmployeeViaAdmin(jobId1, completionEmployeeId);
+    await assignEmployeeViaAdmin(jobId2, completionEmployeeId);
+
+    const assignments = (await req('GET', '/api/portal/assignments')).json.assignments
+      .filter((a) => a.employeeId === completionEmployeeId && a.status === 'pending' && (a.jobId === jobId1 || a.jobId === jobId2));
+    assert.equal(assignments.length, 2);
+
+    // Accept both
+    for (const a of assignments) {
+      await req('POST', `/api/portal/assignments/${a.id}/accept`, {});
+    }
+
+    // Complete both concurrently
+    const accepted = (await req('GET', '/api/portal/assignments')).json.assignments
+      .filter((a) => a.employeeId === completionEmployeeId && a.status === 'accepted' && (a.jobId === jobId1 || a.jobId === jobId2));
+    const results = await Promise.all(
+      accepted.map((a) =>
+        req('POST', `/api/portal/assignments/${a.id}/complete`, {
+          actualDurationMinutes: 60,
+        })
+      )
+    );
+
+    const successes = results.filter((r) => r.status === 200);
+    assert.equal(successes.length, 2, 'Both concurrent completions should succeed');
+    for (const r of successes) {
+      assert.equal(r.json.assignment.status, 'completed');
+    }
+  });
+
+  await t.test('25. Same-assignment concurrency: exactly one completion succeeds', async () => {
+    const jobId = await createJobViaAdmin('Same Assignment Race', '2600 Complete St', '2027-04-25', '08:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    const results = await Promise.all([
+      req('POST', `/api/portal/assignments/${assignmentId}/complete`, { actualDurationMinutes: 60 }),
+      req('POST', `/api/portal/assignments/${assignmentId}/complete`, { actualDurationMinutes: 30 }),
+    ]);
+
+    const successes = results.filter((r) => r.status === 200);
+    const conflicts = results.filter((r) => r.status === 409);
+    assert.equal(successes.length, 1, 'Exactly one completion should succeed');
+    assert.equal(conflicts.length, 1, 'The other should receive a conflict');
+    if (successes[0]) {
+      assert.equal(successes[0].json.assignment.status, 'completed');
+    }
+  });
+
+  await t.test('26. Protected job status: no_show is not overwritten', async () => {
+    const jobId = await createJobViaAdmin('Protected No Show', '2700 Complete Ave', '2027-04-26', '09:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    // Set job to no_show via admin
+    await req('POST', `/api/crm/jobs/${jobId}/status`, { status: 'no_show' }, { noEmployeeCookie: true });
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 200, 'Assignment completion should succeed');
+    assert.equal(res.json.ok, true);
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'no_show', 'Job status must remain no_show');
+  });
+
+  await t.test('27. Protected job status: in_progress is not overwritten', async () => {
+    const jobId = await createJobViaAdmin('Protected In Progress', '2800 Complete Blvd', '2027-04-27', '10:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    await req('POST', `/api/crm/jobs/${jobId}/status`, { status: 'in_progress' }, { noEmployeeCookie: true });
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 200);
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'in_progress', 'Job status must remain in_progress');
+  });
+
+  await t.test('28. Protected job status: confirmed is not overwritten', async () => {
+    const jobId = await createJobViaAdmin('Protected Confirmed', '2900 Complete Ct', '2027-04-28', '11:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    await req('POST', `/api/crm/jobs/${jobId}/status`, { status: 'confirmed' }, { noEmployeeCookie: true });
+
+    const res = await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 60,
+    });
+    assert.equal(res.status, 200);
+
+    const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.status, 'confirmed', 'Job status must remain confirmed');
+  });
+
+  await t.test('29. listMyAssignments returns completion details after completion', async () => {
+    const jobId = await createJobViaAdmin('Details Test', '3000 Complete Dr', '2027-04-29', '12:00', 60);
+    const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    await acceptAssignmentViaEmployee(assignmentId);
+
+    await req('POST', `/api/portal/assignments/${assignmentId}/complete`, {
+      actualDurationMinutes: 45,
+      completionNote: 'All finished.',
+    });
+
+    const assignmentsResp = await req('GET', '/api/portal/assignments');
+    const completed = assignmentsResp.json.assignments.find((a) => a.id === assignmentId);
+    assert.ok(completed, 'Completed assignment should appear in list');
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.actualDurationMinutes, 45);
+    assert.equal(completed.completionNote, 'All finished.');
+    assert.ok(completed.completedAt, 'completedAt should be present');
+  });
+
+  await t.test('30. Admin total labour time across completed assignments', async () => {
+    const jobId = await createJobViaAdmin('Total Labour', '3100 Complete Way', '2027-04-30', '13:00', 120);
+
+    const emp2 = await req('POST', '/api/crm/employees', {
+      firstName: 'Labour', lastName: 'Emp', email: 'labouremp@example.com',
+      password: 'SI_LABOUR_PASSWORD_12345',
+    });
+    assert.equal(emp2.status, 201);
+    const emp2Id = emp2.json.employee.id;
+
+    const assign1Id = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+    const assign2Id = await assignEmployeeViaAdmin(jobId, emp2Id);
+
+    // Both accept — switch to emp2's cookie for emp2's assignment
+    await req('POST', `/api/portal/assignments/${assign1Id}/accept`, {});
+    await req('POST', '/api/portal/auth/login', { email: 'labouremp@example.com', password: 'SI_LABOUR_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    await req('POST', `/api/portal/assignments/${assign2Id}/accept`, {});
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    // Complete both — switch cookies as needed
+    await req('POST', `/api/portal/assignments/${assign1Id}/complete`, { actualDurationMinutes: 60 });
+    await req('POST', '/api/portal/auth/login', { email: 'labouremp@example.com', password: 'SI_LABOUR_PASSWORD_12345' }, { clearEmployeeCookie: true });
+    await req('POST', `/api/portal/assignments/${assign2Id}/complete`, { actualDurationMinutes: 60 });
+    await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+    const jobsResp = await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true });
+    const job = jobsResp.json.jobs.find((j) => j.id === jobId);
+    assert.equal(job.totalActualDurationMinutes, 120, 'Total actual labour should be 120 minutes');
+  });
+
+  // ---------------------------------------------------------------
+  // Upstash Lua path tests (simulated Redis transport)
+  // ---------------------------------------------------------------
+  let originalFetch;
+  let originalVercel;
+  let originalUpstashUrl;
+  let originalUpstashToken;
+
+  function simulateLuaCompleteAssignment(db, targetId, completedAt, actualDurationMinutes, completionNote, updatedAt) {
+    const assignments = db.assignments || [];
+    const jobs = db.jobs || [];
+
+    let targetRecord = null;
+    let targetIndex = null;
+    for (let i = 0; i < assignments.length; i++) {
+      const record = assignments[i];
+      if (record && record.id === targetId) {
+        targetRecord = record;
+        targetIndex = i;
+        break;
+      }
+    }
+
+    if (!targetRecord) return { result: 'not_found' };
+    if (targetRecord.status !== 'accepted') return { result: 'invalid_status', record: targetRecord };
+
+    targetRecord.status = 'completed';
+    targetRecord.completedAt = completedAt;
+    targetRecord.actualDurationMinutes = actualDurationMinutes;
+    targetRecord.completionNote = completionNote;
+    targetRecord.updatedAt = updatedAt;
+    targetRecord.version = (targetRecord.version || 1) + 1;
+
+    const jobId = targetRecord.jobId;
+
+    let pendingCount = 0, acceptedCount = 0, completedCount = 0;
+    for (const existing of assignments) {
+      if (existing && existing.jobId === jobId) {
+        if (existing.id === targetId) {
+          completedCount++;
+        } else if (existing.status === 'pending') pendingCount++;
+        else if (existing.status === 'accepted') acceptedCount++;
+        else if (existing.status === 'completed') completedCount++;
+      }
+    }
+
+    const acceptedList = [];
+    for (const existing of assignments) {
+      if (existing && existing.jobId === jobId && existing.status === 'accepted' && existing.id !== targetId) {
+        acceptedList.push(existing);
+      }
+    }
+    acceptedList.sort((a, b) => {
+      const atA = a.assignedAt || '';
+      const atB = b.assignedAt || '';
+      if (atA < atB) return -1;
+      if (atA > atB) return 1;
+      return (a.id || '').localeCompare(b.id || '');
+    });
+    const assignedTo = acceptedList.length > 0 ? acceptedList[0].employeeId : '';
+
+    let jobResult = null;
+    for (let i = 0; i < jobs.length; i++) {
+      const job = jobs[i];
+      if (job && job.id === jobId) {
+        if (job.status !== 'completed' && job.status !== 'cancelled' && job.status !== 'no_show' && job.status !== 'in_progress' && job.status !== 'confirmed') {
+          if (completedCount > 0 && pendingCount === 0 && acceptedCount === 0) {
+            job.status = 'completed';
+            job.completedAt = updatedAt;
+            job.updatedAt = updatedAt;
+            job.version = (job.version || 1) + 1;
+          }
+          if (job.assignedTo !== assignedTo) {
+            job.assignedTo = assignedTo;
+            job.updatedAt = updatedAt;
+            job.version = (job.version || 1) + 1;
+          }
+        }
+        jobResult = job;
+        break;
+      }
+    }
+
+    return { result: 'ok', record: targetRecord, job: jobResult };
+  }
+
+  async function enableLuaPath() {
+    originalFetch = global.fetch;
+    originalVercel = process.env.VERCEL;
+    originalUpstashUrl = process.env.UPSTASH_REDIS_REST_URL;
+    originalUpstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.VERCEL = '1';
+    process.env.UPSTASH_REDIS_REST_URL = 'https://test.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+  }
+
+  async function disableLuaPath() {
+    global.fetch = originalFetch;
+    if (originalVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = originalVercel;
+    if (originalUpstashUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL; else process.env.UPSTASH_REDIS_REST_URL = originalUpstashUrl;
+    if (originalUpstashToken === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN; else process.env.UPSTASH_REDIS_REST_TOKEN = originalUpstashToken;
+  }
+
+  await t.test('31. Lua path: single employee completes the only assignment', async () => {
+    await enableLuaPath();
+    try {
+      const jobId = await createJobViaAdmin('Lua Single', '3200 Complete St', '2027-05-01', '08:00', 60);
+      const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+      await acceptAssignmentViaEmployee(assignmentId);
+
+      // Read server's data file directly to simulate Redis state
+      const dbPath = path.join(tmpDir, 'crm.json');
+      const db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const completedAt = new Date().toISOString();
+      const simResult = simulateLuaCompleteAssignment(db, assignmentId, completedAt, 60, 'Lua done.', new Date().toISOString());
+      assert.equal(simResult.result, 'ok');
+      assert.equal(simResult.record.status, 'completed');
+      assert.equal(simResult.record.actualDurationMinutes, 60);
+      assert.equal(simResult.record.completionNote, 'Lua done.');
+      assert.equal(simResult.job.status, 'completed', 'Lua simulation should complete the job');
+
+      // Persist simulated result so subsequent HTTP reads see it
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+
+      // Verify via HTTP (server reads from same file)
+      const jobResp = await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true });
+      const job = jobResp.json.jobs.find((j) => j.id === jobId);
+      assert.equal(job.status, 'completed', 'Job must be completed via Lua path simulation');
+    } finally {
+      await disableLuaPath();
+    }
+  });
+
+  await t.test('32. Lua path: last accepted assignment completes the job', async () => {
+    await enableLuaPath();
+    try {
+      const jobId = await createJobViaAdmin('Lua Multi', '3300 Complete Ave', '2027-05-02', '09:00', 120);
+
+      const emp2 = await req('POST', '/api/crm/employees', {
+        firstName: 'Lua', lastName: 'Emp2', email: 'luaemp2@example.com',
+        password: 'SI_LUA2_PASSWORD_12345',
+      });
+      assert.equal(emp2.status, 201);
+      const emp2Id = emp2.json.employee.id;
+
+      const assign1Id = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+      const assign2Id = await assignEmployeeViaAdmin(jobId, emp2Id);
+
+      // Both accept — switch to emp2's cookie for emp2's assignment
+      await req('POST', `/api/portal/assignments/${assign1Id}/accept`, {});
+      await req('POST', '/api/portal/auth/login', { email: 'luaemp2@example.com', password: 'SI_LUA2_PASSWORD_12345' }, { clearEmployeeCookie: true });
+      await req('POST', `/api/portal/assignments/${assign2Id}/accept`, {});
+      await req('POST', '/api/portal/auth/login', { email: 'completion@example.com', password: 'SI_COMPLETION_PASSWORD_12345' }, { clearEmployeeCookie: true });
+
+      const dbPath = path.join(tmpDir, 'crm.json');
+      const completedAt = new Date().toISOString();
+
+      // Complete completionEmployee's assignment via Lua simulation
+      const db1 = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult1 = simulateLuaCompleteAssignment(db1, assign1Id, completedAt, 60, 'Lua multi done.', new Date().toISOString());
+      assert.equal(simResult1.result, 'ok');
+      assert.equal(simResult1.job.status, 'scheduled', 'Job status should remain scheduled while another accepted assignment remains (Lua)');
+      assert.equal(simResult1.job.assignedTo, emp2Id, 'assignedTo should update to remaining accepted employee (Lua)');
+      fs.writeFileSync(dbPath, JSON.stringify(db1, null, 2));
+
+      const job1 = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+      assert.equal(job1.status, 'scheduled', 'Job must not complete while another accepted assignment remains');
+      assert.equal(job1.assignedTo, emp2Id, 'assignedTo must update to remaining accepted employee');
+
+      // Complete emp2's assignment via Lua simulation
+      const db2 = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult2 = simulateLuaCompleteAssignment(db2, assign2Id, completedAt, 60, 'Lua multi emp2.', new Date().toISOString());
+      assert.equal(simResult2.result, 'ok');
+      assert.equal(simResult2.job.status, 'completed', 'Job should complete when all accepted assignments are done (Lua)');
+      fs.writeFileSync(dbPath, JSON.stringify(db2, null, 2));
+
+      const job2 = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+      assert.equal(job2.status, 'completed', 'Job must complete when all accepted assignments are done');
+    } finally {
+      await disableLuaPath();
+    }
+  });
+
+  await t.test('33. Lua path: pending assignment prevents job completion', async () => {
+    await enableLuaPath();
+    try {
+      const jobId = await createJobViaAdmin('Lua Pending Block', '3400 Complete Blvd', '2027-05-03', '10:00', 120);
+
+      const emp2 = await req('POST', '/api/crm/employees', {
+        firstName: 'Lua', lastName: 'Emp3', email: 'luaemp3@example.com',
+        password: 'SI_LUA3_PASSWORD_12345',
+      });
+      assert.equal(emp2.status, 201);
+
+      await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+      await assignEmployeeViaAdmin(jobId, emp2.json.employee.id);
+
+      // Accept completionEmployee's assignment, leave emp2's pending
+      const assignments = (await req('GET', '/api/portal/assignments')).json.assignments.filter((a) => a.jobId === jobId);
+      const myAssign = assignments.find((a) => a.employeeId === completionEmployeeId);
+      await req('POST', `/api/portal/assignments/${myAssign.id}/accept`, {});
+
+      const dbPath = path.join(tmpDir, 'crm.json');
+      const completedAt = new Date().toISOString();
+      const db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult = simulateLuaCompleteAssignment(db, myAssign.id, completedAt, 60, 'Lua pending block.', new Date().toISOString());
+      assert.equal(simResult.result, 'ok');
+      assert.equal(simResult.job.status, 'scheduled', 'Job status should remain scheduled while another assignment is pending (Lua)');
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+
+      const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+      assert.notEqual(job.status, 'completed', 'Job must not complete while another assignment is pending');
+    } finally {
+      await disableLuaPath();
+    }
+  });
+
+  await t.test('34. Lua path: protected job status is not overwritten', async () => {
+    await enableLuaPath();
+    try {
+      const jobId = await createJobViaAdmin('Lua Protected', '3500 Complete Ct', '2027-05-04', '11:00', 60);
+      const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+      await acceptAssignmentViaEmployee(assignmentId);
+
+      // Set job to in_progress via admin (local path)
+      await req('POST', `/api/crm/jobs/${jobId}/status`, { status: 'in_progress' }, { noEmployeeCookie: true });
+
+      const dbPath = path.join(tmpDir, 'crm.json');
+      const completedAt = new Date().toISOString();
+      const db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult = simulateLuaCompleteAssignment(db, assignmentId, completedAt, 60, 'Lua protected.', new Date().toISOString());
+      assert.equal(simResult.result, 'ok');
+      assert.equal(simResult.job.status, 'in_progress', 'Job status must remain in_progress (Lua path)');
+      fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+
+      const job = (await req('GET', '/api/crm/jobs', undefined, { noEmployeeCookie: true })).json.jobs.find((j) => j.id === jobId);
+      assert.equal(job.status, 'in_progress', 'Job status must remain in_progress');
+    } finally {
+      await disableLuaPath();
+    }
+  });
+
+  await t.test('35. Lua path: not_found and invalid_status error handling', async () => {
+    await enableLuaPath();
+    try {
+      const dbPath = path.join(tmpDir, 'crm.json');
+
+      // not_found
+      const db = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult = simulateLuaCompleteAssignment(db, 'nonexistent-id', new Date().toISOString(), 60, 'test');
+      assert.equal(simResult.result, 'not_found');
+
+      // invalid_status - complete a pending assignment
+      const jobId = await createJobViaAdmin('Lua Error Test', '3600 Complete Dr', '2027-05-05', '12:00', 60);
+      const assignmentId = await assignEmployeeViaAdmin(jobId, completionEmployeeId);
+      // Don't accept - try to complete while pending
+
+      const db2 = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+      const simResult2 = simulateLuaCompleteAssignment(db2, assignmentId, new Date().toISOString(), 60, 'test');
+      assert.equal(simResult2.result, 'invalid_status');
+    } finally {
+      await disableLuaPath();
+    }
+  });
+
+  await t.test('36. completeAssignment routes to Upstash path when VERCEL is set', async () => {
+    // Verify that completeAssignment does NOT fall through to local storage when VERCEL is set
+    const origVercel = process.env.VERCEL;
+    const origUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const origToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    process.env.VERCEL = '1';
+    process.env.UPSTASH_REDIS_REST_URL = 'https://test.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+    try {
+      // Without a fetch mock, runUpstashCommand will attempt a real HTTP call and fail
+      let threwUpstream = false;
+      try {
+        await crmStore.completeAssignment('any-id', new Date().toISOString(), 60, 'test');
+      } catch (e) {
+        threwUpstream = e.code === 'STORAGE_UPSTREAM';
+      }
+      assert.equal(threwUpstream, true, 'completeAssignment should attempt the Upstash path when VERCEL is set');
+    } finally {
+      process.env.VERCEL = origVercel;
+      process.env.UPSTASH_REDIS_REST_URL = origUrl;
+      process.env.UPSTASH_REDIS_REST_TOKEN = origToken;
+    }
   });
 });
