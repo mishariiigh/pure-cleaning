@@ -62,6 +62,7 @@ router.patch('/employees/:id', requireAdmin, employeesController.updateEmployee)
 router.post('/employees/:id/status', requireAdmin, employeesController.updateEmployeeStatus);
 router.post('/employees/:id/invite', requireAdmin, employeesController.inviteEmployee);
 router.post('/employees/:id/password-reset', requireAdmin, employeesController.resetEmployeePassword);
+router.post('/employees/:id/revoke-sessions', requireAdmin, employeesController.revokeEmployeeSessions);
 
 // --- Phase B: commercial contracts (admin only) ---
 router.get('/contracts', requireAdmin, crm.listContracts);

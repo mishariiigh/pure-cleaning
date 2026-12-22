@@ -168,6 +168,9 @@ for index = 1, #items do
       record.inviteTokenHash = nil
       record.inviteExpiresAt = nil
       record.invitePurpose = nil
+      local authVersion = tonumber(record.authVersion)
+      if authVersion == nil or authVersion < 0 then authVersion = 0 end
+      record.authVersion = authVersion + 1
       record.version = normalizeVersion(record.version) + 1
       record.updatedAt = updatedAt
       redis.call('LSET', KEYS[1], index - 1, cjson.encode(record))
@@ -1748,7 +1751,7 @@ async function cancelContractJobLease(jobId, options = {}) {
 }
 
 // Employees must never be serialized to any API response with secrets included.
-const EMPLOYEE_SECRET_FIELDS = ['passwordHash', 'inviteTokenHash', 'inviteToken', 'inviteExpiresAt', 'invitedAt', 'invitePurpose'];
+const EMPLOYEE_SECRET_FIELDS = ['passwordHash', 'inviteTokenHash', 'inviteToken', 'inviteExpiresAt', 'invitedAt', 'invitePurpose', 'authVersion'];
 
 function sanitizeEmployee(record) {
   if (!record || typeof record !== 'object') return record;
@@ -2295,6 +2298,15 @@ function updateLocal(collection, id, updater, options = {}) {
   return normalizeRecord(collection, normalized);
 }
 
+// Bumps an account's authentication version so every previously issued session
+// token for that account is rejected on the next authenticated request. A
+// missing or non-integer version is treated as 0 so the first bump yields 1.
+// New employee records are created with authVersion: 1.
+function bumpAuthVersion(current) {
+  const base = Number.isInteger(current) && current >= 0 ? current : 0;
+  return base + 1;
+}
+
 function redeemInviteLocal(tokenHash, passwordHash, now) {
   const db = readLocalDbSync();
   const records = db.employees;
@@ -2330,6 +2342,7 @@ function redeemInviteLocal(tokenHash, passwordHash, now) {
   next.inviteTokenHash = null;
   next.inviteExpiresAt = null;
   next.invitePurpose = null;
+  next.authVersion = bumpAuthVersion(record.authVersion);
   next.version = (Number.isInteger(record.version) && record.version > 0 ? record.version : 1) + 1;
   next.updatedAt = new Date().toISOString();
   records[index] = next;
@@ -2919,6 +2932,7 @@ module.exports = {
   cancelContractJobLease,
   DEFAULT_GENERATION_LOCK_TTL_MS,
   deriveAssignedToFromAssignments,
+  bumpAuthVersion,
   getAssignment,
   getById,
   isGenerationLockExpired,

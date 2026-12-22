@@ -9,10 +9,10 @@ function getEmployeeSessionSecret() {
   return process.env.EMPLOYEE_SESSION_SECRET || '';
 }
 
-function createEmployeeSession(employeeId, secret) {
+function createEmployeeSession(employeeId, secret, authVersion) {
   const expiresAt = Date.now() + SESSION_TTL_MS;
   const nonce = crypto.randomBytes(32).toString('hex');
-  const payload = `${expiresAt}.${nonce}.${employeeId}`;
+  const payload = `${expiresAt}.${nonce}.${employeeId}.${authVersion}`;
   const signature = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   return `${payload}.${signature}`;
 }
@@ -32,19 +32,35 @@ function parseEmployeeSession(cookieHeader, secret) {
     return null;
   }
 
-  const [expiresAt, nonce, employeeId, signature] = value.split('.');
+  const parts = value.split('.');
+  // Current format: expiresAt.nonce.employeeId.authVersion.signature (5 parts)
+  // Legacy format:  expiresAt.nonce.employeeId.signature (4 parts, no authVersion).
+  // Legacy sessions carry no authVersion and are rejected by requireEmployee.
+  if (parts.length !== 4 && parts.length !== 5) return null;
+  const signature = parts[parts.length - 1];
+  const payloadParts = parts.slice(0, -1);
+
+  let expiresAt, nonce, employeeId, authVersion;
+  if (parts.length === 5) {
+    [expiresAt, nonce, employeeId, authVersion] = payloadParts;
+  } else {
+    // parts.length === 4 (legacy)
+    [expiresAt, nonce, employeeId] = payloadParts;
+    authVersion = undefined;
+  }
+
   if (!/^\d+$/.test(expiresAt || '') || !/^[a-f0-9]{64}$/.test(nonce || '') || !employeeId || !signature) {
     return null;
   }
   if (Number(expiresAt) <= Date.now()) return null;
   if (!/^[a-z0-9-]{8,64}$/i.test(employeeId)) return null;
 
-  const payload = `${expiresAt}.${nonce}.${employeeId}`;
+  const payload = payloadParts.join('.');
   const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
   if (signature.length !== expected.length) return null;
   if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
 
-  return { employeeId, expiresAt: Number(expiresAt) };
+  return { employeeId, expiresAt: Number(expiresAt), authVersion };
 }
 
 module.exports = {

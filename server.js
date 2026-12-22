@@ -10,6 +10,7 @@ const {
   ADMIN_SESSION_NAME,
   createAdminSession,
   getAdminConfig,
+  getAdminAuthVersion,
   isValidAdminSession,
   safeEqual,
 } = require('./utils/adminSession');
@@ -86,7 +87,7 @@ app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
     return res.status(401).json({ ok: false, error: 'Incorrect password.' });
   }
 
-  res.cookie(ADMIN_SESSION_NAME, createAdminSession(adminConfig.secret), {
+  res.cookie(ADMIN_SESSION_NAME, createAdminSession(adminConfig.secret, getAdminAuthVersion()), {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',

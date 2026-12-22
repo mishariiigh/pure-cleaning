@@ -7,7 +7,6 @@ const {
   createEmployeeSession,
   parseEmployeeSession,
 } = require('../utils/employeeSession');
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY_VALUES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // one-time invite links expire in 7 days
@@ -79,13 +78,28 @@ function requireEmployee(req, res, next) {
       if (!employee) {
         return res.status(401).json({ ok: false, error: 'Unauthorized.' });
       }
+      // Deactivated accounts are blocked before version comparison so existing
+      // behaviour (403 for deactivation) is preserved.
       if (employee.status !== 'active') {
         return res.status(403).json({ ok: false, error: 'This employee account is deactivated.' });
+      }
+      // The session's authVersion must match the employee's current persisted
+      // authVersion. Missing or mismatched versions are rejected: revoking the
+      // account (password change, deactivation, explicit revocation) invalidates
+      // every previously issued session for that account.
+      const employeeAuthVersion = Number.isInteger(employee.authVersion) && employee.authVersion >= 0
+        ? employee.authVersion
+        : 1;
+      if (session.authVersion === undefined || Number(session.authVersion) !== employeeAuthVersion) {
+        return res.status(401).json({ ok: false, error: 'Session revoked. Please sign in again.' });
       }
       req.employee = employee;
       return next();
     })
-    .catch((err) => sendError(res, err, 'Unable to verify employee session.'));
+    .catch((err) => {
+      // Storage outage: fail closed, never authenticate on token alone.
+      return res.status(503).json({ ok: false, error: 'Unable to verify employee session.' });
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +224,7 @@ async function createEmployee(req, res) {
       ...data,
       emailLower,
       status: data.status || 'active',
+      authVersion: 1,
       passwordHash: null,
       inviteTokenHash: null,
       invitedAt: null,
@@ -279,6 +294,7 @@ async function updateEmployeeStatus(req, res) {
     const updated = await crmStore.update('employees', req.params.id, (current) => ({
       ...current,
       status,
+      authVersion: crmStore.bumpAuthVersion(current.authVersion),
       updatedAt: new Date().toISOString(),
     }));
     if (!updated) return res.status(404).json({ ok: false, error: 'Employee not found.' });
@@ -342,6 +358,7 @@ async function resetEmployeePassword(req, res) {
         invitePurpose: 'password_reset',
         invitedAt,
         inviteExpiresAt,
+        authVersion: crmStore.bumpAuthVersion(current.authVersion),
         updatedAt: invitedAt,
       };
     });
@@ -433,7 +450,10 @@ async function employeeLogin(req, res) {
       return res.status(401).json({ ok: false, error: 'Incorrect email or password.' });
     }
 
-    res.cookie(EMPLOYEE_SESSION_NAME, createEmployeeSession(employee.id, secret), {
+    const sessionAuthVersion = Number.isInteger(employee.authVersion) && employee.authVersion >= 0
+      ? employee.authVersion
+      : 1;
+    res.cookie(EMPLOYEE_SESSION_NAME, createEmployeeSession(employee.id, secret, sessionAuthVersion), {
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
@@ -446,12 +466,50 @@ async function employeeLogin(req, res) {
 }
 
 async function employeeLogout(req, res) {
+  const secret = getEmployeeSessionSecret();
+  const session = secret ? parseEmployeeSession(req.headers.cookie, secret) : null;
+  let revoked = false;
+  if (session && session.employeeId) {
+    // Account-wide revocation: logging out on one device invalidates every
+    // session for this account (the app tracks no per-device sessions).
+    try {
+      const employee = await crmStore.getById('employees', session.employeeId);
+      if (employee) {
+        await crmStore.update('employees', session.employeeId, (current) => ({
+          ...current,
+          authVersion: crmStore.bumpAuthVersion(current.authVersion),
+          updatedAt: new Date().toISOString(),
+        }));
+        revoked = true;
+      }
+    } catch { /* revocation failed; cookie is still cleared below */ }
+  }
   res.clearCookie(EMPLOYEE_SESSION_NAME, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
   });
+  if (!revoked) {
+    return res.status(503).json({ ok: false, error: 'Unable to revoke sessions.' });
+  }
   return res.json({ ok: true, message: 'Logged out.' });
+}
+
+// Explicit administrator-triggered revocation: bumps the employee's
+// authVersion so every previously issued session for that account is rejected.
+// Mounted under /api/crm/employees/:id/revoke-sessions with requireAdmin.
+async function revokeEmployeeSessions(req, res) {
+  try {
+    const updated = await crmStore.update('employees', req.params.id, (current) => ({
+      ...current,
+      authVersion: crmStore.bumpAuthVersion(current.authVersion),
+      updatedAt: new Date().toISOString(),
+    }));
+    if (!updated) return res.status(404).json({ ok: false, error: 'Employee not found.' });
+    return res.json({ ok: true, message: 'All sessions revoked.' });
+  } catch (err) {
+    return sendError(res, err, 'Unable to revoke sessions.');
+  }
 }
 
 async function employeeMe(req, res) {
@@ -656,4 +714,5 @@ module.exports = {
   acceptMyAssignment,
   rejectMyAssignment,
   completeMyAssignment,
+  revokeEmployeeSessions,
 };
