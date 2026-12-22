@@ -16,10 +16,21 @@ const {
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// Trust exactly one proxy hop (the platform edge) only when running on that
+// platform, so req.ip/req.protocol reflect the real client. We do NOT trust
+// arbitrary proxy headers elsewhere (false), and we use numeric 1 rather than
+// permissive `true` so clients cannot spoof their address by injecting headers.
+app.set('trust proxy', process.env.VERCEL ? 1 : false);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+const isProduction = process.env.NODE_ENV === 'production';
+
+function normalizeOrigin(origin) {
+  return String(origin || '').trim().replace(/\/+$/, '');
+}
 
 const adminLoginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -31,14 +42,34 @@ const adminLoginLimiter = rateLimit({
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
+      if (!origin) return callback(null, true); // no Origin: non-browser/same-origin
+      const normalized = normalizeOrigin(origin);
+      if (allowedOrigins.includes(normalized)) return callback(null, true);
+      if (isProduction) return callback(null, false); // no ACAO; rejected below (fail closed)
+      // Non-production: preserve existing behavior exactly.
+      if (allowedOrigins.length === 0) return callback(null, true); // permissive dev default
       return callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
   })
 );
+
+// Fail closed in production: reject disallowed cross-origin requests (including
+// state-changing ones) instead of processing them. Explicitly trusted origins
+// and legitimate same-origin requests are preserved. Non-production behavior
+// is unchanged above. Requires an explicit ALLOWED_ORIGINS in production.
+app.use((req, res, next) => {
+  if (!isProduction) return next();
+  const origin = req.get('Origin');
+  if (!origin) return next(); // no Origin header: non-browser/same-origin navigation
+  const normalized = normalizeOrigin(origin);
+  if (allowedOrigins.includes(normalized)) return next(); // explicitly trusted
+  try {
+    // Same-origin preservation: compare host (scheme-agnostic) to the request host.
+    if (new URL(normalized).host === req.get('host')) return next();
+  } catch { /* invalid origin URL */ }
+  return res.status(403).json({ ok: false, error: 'Origin not allowed.' });
+});
 app.use(express.json({ limit: '50kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 

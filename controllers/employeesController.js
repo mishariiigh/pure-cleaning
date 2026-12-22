@@ -12,6 +12,30 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY_VALUES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // one-time invite links expire in 7 days
 
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 200;
+
+// Shared 8–200 password rule. With allowEmpty=true an absent/empty string
+// password means "invite only" (no password set); any other non-string value
+// is rejected. With allowEmpty=false a password is required. Returns an
+// errors-style object or null.
+function passwordLengthError(password, { allowEmpty }) {
+  if (typeof password !== 'string') {
+    if (allowEmpty && (password === undefined || password === '')) return null;
+    return { password: 'Password is required.' };
+  }
+  if (password.length === 0) {
+    return allowEmpty ? null : { password: 'Password must be at least 8 characters.' };
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { password: 'Password must be at least 8 characters.' };
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return { password: 'Password must be between 8 and 200 characters.' };
+  }
+  return null;
+}
+
 function codedError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
@@ -173,8 +197,9 @@ async function createEmployee(req, res) {
     }
 
     const suppliedPassword = req.body?.password;
-    if (typeof suppliedPassword === 'string' && suppliedPassword.length > 0 && suppliedPassword.length < 8) {
-      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: { password: 'Password must be at least 8 characters.' } });
+    const passwordError = passwordLengthError(suppliedPassword, { allowEmpty: true });
+    if (passwordError) {
+      return res.status(400).json({ ok: false, error: 'Validation failed.', errors: passwordError });
     }
 
     const emailLower = String(data.email).toLowerCase();
@@ -197,8 +222,9 @@ async function createEmployee(req, res) {
       updatedAt: now,
     };
 
-    if (typeof req.body?.password === 'string' && req.body.password.length >= 8) {
-      record.passwordHash = hashPassword(req.body.password);
+    if (typeof suppliedPassword === 'string' && suppliedPassword.length > 0) {
+      // Password length is already guaranteed to be 8–200 by passwordLengthError.
+      record.passwordHash = hashPassword(suppliedPassword);
     }
 
     const created = await crmStore.create('employees', record, {
@@ -341,18 +367,15 @@ async function redeemInvite(req, res) {
   }
 
   const inviteToken = String(req.body?.inviteToken || '');
-  const password = String(req.body?.password || '');
+  const password = req.body?.password;
 
   if (!inviteToken || !/^[A-Za-z0-9_-]+$/.test(inviteToken)) {
     return res.status(400).json({ ok: false, error: 'Invalid invitation token.' });
   }
 
-  if (!password || password.length < 8) {
-    return res.status(400).json({ ok: false, error: 'Password must be at least 8 characters.' });
-  }
-
-  if (password.length > 200) {
-    return res.status(400).json({ ok: false, error: 'Password must be between 8 and 200 characters.' });
+  const passwordError = passwordLengthError(password, { allowEmpty: false });
+  if (passwordError) {
+    return res.status(400).json({ ok: false, error: passwordError.password });
   }
 
   try {

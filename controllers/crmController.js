@@ -438,7 +438,6 @@ function validateJob(bodyInput, { partial = false, includeCustomer = true, inclu
     max: 1440,
     defaultValue: partial ? undefined : null,
   });
-  valString(errors, data, body, 'assignedTo', { max: 120 });
   valString(errors, data, body, 'instructions', { max: 2000 });
   valString(errors, data, body, 'notes', { max: 5000 });
   valMoney(errors, data, body, 'quotedAmount', { defaultValue: partial ? undefined : 0 });
@@ -643,9 +642,15 @@ function quoteView(record, payments = []) {
   };
 }
 
-function jobView(record, { customer = null, payments = [] } = {}) {
+function jobView(record, { customer = null, payments = [], assignments = [] } = {}) {
   const job = crmStore.normalizeRecord('jobs', record);
   const financials = jobFinancials(job, payments);
+  // `jobs.assignedTo` is a legacy compatibility projection. The authoritative
+  // value is the employee of the earliest accepted assignment for this job
+  // (earliest assignedAt, deterministic id tie-break). Every caller must supply
+  // the authoritative assignment data; a missing/empty assignment list yields
+  // an empty assignedTo and never falls back to a stale stored value.
+  const derivedAssignedTo = crmStore.deriveAssignedToFromAssignments(assignments, job.id);
   return {
     ...job,
     customerId: job.customerId || null,
@@ -657,7 +662,7 @@ function jobView(record, { customer = null, payments = [] } = {}) {
     scheduledDate: job.scheduledDate || null,
     startTime: job.startTime || null,
     estimatedDurationMinutes: job.estimatedDurationMinutes == null ? null : Number(job.estimatedDurationMinutes),
-    assignedTo: job.assignedTo || '',
+    assignedTo: derivedAssignedTo || '',
     instructions: job.instructions || '',
     notes: job.notes || '',
     internalNotes: job.internalNotes || job.notes || '',
@@ -669,6 +674,10 @@ function jobView(record, { customer = null, payments = [] } = {}) {
     cancelledAt: job.cancelledAt || null,
     ...financials,
   };
+}
+
+function deriveJobAssignedTo(job, assignments) {
+  return { ...job, assignedTo: crmStore.deriveAssignedToFromAssignments(assignments, job.id) };
 }
 
 function paymentView(record, { customer = null, job = null, quote = null } = {}) {
@@ -941,18 +950,19 @@ async function getCustomer(req, res) {
   try {
     const customer = await crmStore.getById('customers', req.params.id);
     if (!customer) return res.status(404).json({ ok: false, error: 'Customer not found.' });
-    const [leads, quotes, jobs, payments] = await Promise.all([
+    const [leads, quotes, jobs, payments, assignments] = await Promise.all([
       crmStore.readAll('leads'),
       crmStore.readAll('quotes'),
       crmStore.readAll('jobs'),
       crmStore.readAll('payments'),
+      crmStore.readAll('assignments'),
     ]);
     return res.json({
       ok: true,
       customer: customerView(customer),
       leads: leads.filter((item) => item.customerId === customer.id).map(leadView),
       quotes: quotes.filter((item) => item.customerId === customer.id).map((item) => quoteView(item, payments)),
-      jobs: jobs.filter((item) => item.customerId === customer.id).map((item) => jobView(item, { customer, payments })),
+      jobs: jobs.filter((item) => item.customerId === customer.id).map((item) => jobView(item, { customer, payments, assignments })),
       payments: payments.filter((item) => item.customerId === customer.id).map((item) => paymentView(item, { customer })),
     });
   } catch (err) {
@@ -1354,13 +1364,13 @@ async function getQuote(req, res) {
   try {
     const quote = await crmStore.getById('quotes', req.params.id);
     if (!quote) return res.status(404).json({ ok: false, error: 'Quote not found.' });
-    const [payments, jobs] = await Promise.all([crmStore.readAll('payments'), crmStore.readAll('jobs')]);
+    const [payments, jobs, assignments] = await Promise.all([crmStore.readAll('payments'), crmStore.readAll('jobs'), crmStore.readAll('assignments')]);
     const customer = quote.customerId ? await crmStore.getById('customers', quote.customerId) : null;
     return res.json({
       ok: true,
       quote: quoteView(quote, payments),
       customer: customer ? customerView(customer) : null,
-      jobs: jobs.filter((job) => job.originQuoteId === quote.id).map((job) => jobView(job, { customer, payments })),
+      jobs: jobs.filter((job) => job.originQuoteId === quote.id).map((job) => jobView(job, { customer, payments, assignments })),
       payments: payments.filter((payment) => payment.quoteId === quote.id).map((payment) => paymentView(payment, { customer, quote })),
     });
   } catch (err) {
@@ -1472,7 +1482,7 @@ function buildJobRecord({ customer, quote = null, data, idempotencyKey }) {
     scheduledDate: data.scheduledDate || null,
     startTime: data.startTime || null,
     estimatedDurationMinutes: data.estimatedDurationMinutes == null ? (scheduled ? 60 : null) : data.estimatedDurationMinutes,
-    assignedTo: data.assignedTo || '',
+    assignedTo: '',
     instructions: data.instructions || (quote && (quote.description || quote.workDescription)) || '',
     notes: data.notes || '',
     internalNotes: data.notes || '',
@@ -1506,11 +1516,13 @@ async function convertQuoteToJob(req, res) {
       uniqueField: idempotencyKey ? 'idempotencyKey' : null,
       uniqueValue: idempotencyKey,
     });
-    const warnings = result.created ? await conflictsForCandidate(result.record, result.record.id) : [];
+    const assignments = await crmStore.listAssignments({ jobId: result.record.id });
+    const jobForResponse = deriveJobAssignedTo(result.record, assignments);
+    const warnings = result.created ? await conflictsForCandidate(jobForResponse, jobForResponse.id) : [];
     const payments = await crmStore.readAll('payments');
     return res.status(result.created ? 201 : 200).json({
       ok: true,
-      job: jobView(result.record, { customer, payments }),
+      job: jobView(result.record, { customer, payments, assignments }),
       quote: quoteView(normalizedQuote, payments),
       warnings,
       deduplicated: !result.created,
@@ -1567,7 +1579,7 @@ async function listJobs(req, res) {
     const to = req.query.to || '';
     const filtered = jobs
       .map((item) => {
-        const job = jobView(item, { customer: customerById.get(item.customerId) || null, payments });
+        const job = jobView(item, { customer: customerById.get(item.customerId) || null, payments, assignments });
         job.activeAssignments = assignmentsByJob.get(item.id) || [];
         const completedAssignments = (job.activeAssignments || []).filter((a) => a.status === 'completed');
         const totalActualDurationMinutes = completedAssignments.reduce((sum, a) => sum + (Number(a.actualDurationMinutes) || 0), 0);
@@ -1615,11 +1627,13 @@ async function createJob(req, res) {
       uniqueField: idempotencyKey ? 'idempotencyKey' : null,
       uniqueValue: idempotencyKey,
     });
-    const warnings = result.created ? await conflictsForCandidate(result.record, result.record.id) : [];
+    const assignments = await crmStore.listAssignments({ jobId: result.record.id });
+    const jobForResponse = deriveJobAssignedTo(result.record, assignments);
+    const warnings = result.created ? await conflictsForCandidate(jobForResponse, jobForResponse.id) : [];
     const payments = await crmStore.readAll('payments');
     return res.status(result.created ? 201 : 200).json({
       ok: true,
-      job: jobView(result.record, { customer, payments }),
+      job: jobView(result.record, { customer, payments, assignments }),
       warnings,
       deduplicated: !result.created,
     });
@@ -1635,9 +1649,10 @@ async function getJob(req, res) {
     const customer = job.customerId ? await crmStore.getById('customers', job.customerId) : null;
     const quote = job.originQuoteId ? await crmStore.getById('quotes', job.originQuoteId) : null;
     const payments = await crmStore.readAll('payments');
+    const assignments = await crmStore.listAssignments({ jobId: job.id });
     return res.json({
       ok: true,
-      job: jobView(job, { customer, payments }),
+      job: jobView(job, { customer, payments, assignments }),
       customer: customer ? customerView(customer) : null,
       quote: quote ? quoteView(quote, payments) : null,
       payments: payments
@@ -1676,8 +1691,10 @@ async function updateJob(req, res) {
 
     const customer = updated.customerId ? await crmStore.getById('customers', updated.customerId) : null;
     const payments = await crmStore.readAll('payments');
-    const warnings = await conflictsForCandidate(updated, updated.id);
-    return res.json({ ok: true, job: jobView(updated, { customer, payments }), warnings });
+    const assignments = await crmStore.listAssignments({ jobId: updated.id });
+    const responseJob = deriveJobAssignedTo(updated, assignments);
+    const warnings = await conflictsForCandidate(responseJob, responseJob.id);
+    return res.json({ ok: true, job: jobView(updated, { customer, payments, assignments }), warnings });
   } catch (err) {
     return sendError(res, err, 'Unable to update job.');
   }
@@ -1702,7 +1719,6 @@ function jobStatusUpdater(target, body) {
       if (has(body, 'scheduledDate')) next.scheduledDate = body.scheduledDate;
       if (has(body, 'startTime')) next.startTime = body.startTime;
       if (has(body, 'estimatedDurationMinutes')) next.estimatedDurationMinutes = body.estimatedDurationMinutes;
-      if (has(body, 'assignedTo')) next.assignedTo = body.assignedTo;
       if (!next.scheduledDate || !next.startTime) {
         throw codedError(400, 'A scheduled date and start time are required to schedule a job.');
       }
@@ -1735,8 +1751,10 @@ async function updateJobStatus(req, res) {
     if (!updated) return res.status(404).json({ ok: false, error: 'Job not found.' });
     const customer = updated.customerId ? await crmStore.getById('customers', updated.customerId) : null;
     const payments = await crmStore.readAll('payments');
-    const warnings = await conflictsForCandidate(updated, updated.id);
-    return res.json({ ok: true, job: jobView(updated, { customer, payments }), warnings });
+    const assignments = await crmStore.listAssignments({ jobId: updated.id });
+    const responseJob = deriveJobAssignedTo(updated, assignments);
+    const warnings = await conflictsForCandidate(responseJob, responseJob.id);
+    return res.json({ ok: true, job: jobView(updated, { customer, payments, assignments }), warnings });
   } catch (err) {
     return sendError(res, err, 'Unable to update job status.');
   }
@@ -1765,7 +1783,6 @@ async function rescheduleJob(req, res) {
         scheduledDate: data.scheduledDate,
         startTime: data.startTime,
         estimatedDurationMinutes: data.estimatedDurationMinutes == null ? current.estimatedDurationMinutes || 60 : data.estimatedDurationMinutes,
-        assignedTo: has(data, 'assignedTo') ? data.assignedTo : current.assignedTo || '',
         status,
         statusHistory: [...(current.statusHistory || []), entry],
         updatedAt: nowISO(),
@@ -1774,8 +1791,10 @@ async function rescheduleJob(req, res) {
     if (!updated) return res.status(404).json({ ok: false, error: 'Job not found.' });
     const customer = updated.customerId ? await crmStore.getById('customers', updated.customerId) : null;
     const payments = await crmStore.readAll('payments');
-    const warnings = await conflictsForCandidate(updated, updated.id);
-    return res.json({ ok: true, job: jobView(updated, { customer, payments }), warnings });
+    const assignments = await crmStore.listAssignments({ jobId: updated.id });
+    const responseJob = deriveJobAssignedTo(updated, assignments);
+    const warnings = await conflictsForCandidate(responseJob, responseJob.id);
+    return res.json({ ok: true, job: jobView(updated, { customer, payments, assignments }), warnings });
   } catch (err) {
     return sendError(res, err, 'Unable to reschedule job.');
   }
@@ -1881,7 +1900,13 @@ async function createPayment(req, res) {
     });
 
     const payments = await crmStore.readAll('payments');
-    const savedJob = job ? jobView(job, { customer, payments }) : null;
+    const savedJob = job
+      ? jobView(job, {
+        customer,
+        payments,
+        assignments: await crmStore.listAssignments({ jobId: job.id }),
+      })
+      : null;
     const savedQuote = quote ? quoteView(quote, payments) : null;
     return res.status(result.created ? 201 : 200).json({
       ok: true,
@@ -1957,13 +1982,14 @@ async function getOverview(req, res) {
     const { errors, from, to } = parseDateRange(req.query || {});
     if (Object.keys(errors).length) return res.status(400).json({ ok: false, error: 'Validation failed.', errors });
 
-    const [customers, rawLeads, quotes, jobs, payments, submissions] = await Promise.all([
+    const [customers, rawLeads, quotes, jobs, payments, submissions, assignments] = await Promise.all([
       crmStore.readAll('customers'),
       crmStore.readAll('leads'),
       crmStore.readAll('quotes'),
       crmStore.readAll('jobs'),
       crmStore.readAll('payments'),
       submissionStore.readAll(),
+      crmStore.readAll('assignments'),
     ]);
     const customerById = new Map(customers.map((item) => [item.id, item]));
     const leadViews = rawLeads.map(leadView);
@@ -1974,7 +2000,7 @@ async function getOverview(req, res) {
       .map(legacyVirtualLead);
     const allLeads = [...leadViews, ...legacyViews];
     const quoteViews = quotes.map((item) => quoteView(item, payments));
-    const jobViews = jobs.map((item) => jobView(item, { customer: customerById.get(item.customerId) || null, payments }));
+    const jobViews = jobs.map((item) => jobView(item, { customer: customerById.get(item.customerId) || null, payments, assignments }));
     const today = todayString();
 
     const newLeads = allLeads.filter((lead) => lead.status === 'new' && inRange(lead.createdAt, from, to)).length;
@@ -2050,14 +2076,15 @@ async function getCalendar(req, res) {
         errors: { from: 'From date is required.', to: 'To date is required.' },
       });
     }
-    const [jobs, payments, customers] = await Promise.all([
+    const [jobs, payments, customers, assignments] = await Promise.all([
       crmStore.readAll('jobs'),
       crmStore.readAll('payments'),
       crmStore.readAll('customers'),
+      crmStore.readAll('assignments'),
     ]);
     const customerById = new Map(customers.map((item) => [item.id, item]));
     const scheduled = jobs
-      .map((item) => jobView(item, { customer: customerById.get(item.customerId) || null, payments }))
+      .map((item) => jobView(item, { customer: customerById.get(item.customerId) || null, payments, assignments }))
       .filter((job) => job.scheduledDate && job.scheduledDate >= from && job.scheduledDate <= to)
       .sort((a, b) => String(a.scheduledDate).localeCompare(String(b.scheduledDate)) || String(a.startTime || '').localeCompare(String(b.startTime || '')));
     return res.json({ ok: true, from, to, jobs: scheduled, count: scheduled.length });
@@ -2240,10 +2267,16 @@ function generateEligibleDates(contract, horizonDays = 30) {
   return dates;
 }
 
-function isJobProtected(job) {
+function isJobProtected(job, assignments) {
   const protectedStatuses = ['completed', 'in_progress', 'confirmed', 'cancelled', 'no_show'];
   if (protectedStatuses.includes(job.status)) return true;
-  if (job.assignedTo && String(job.assignedTo).trim() !== '') return true;
+  // Use the authoritative derived assignment state, not the stale stored
+  // `jobs.assignedTo` projection. A job is protected from contract
+  // cancellation when it has an accepted assignment.
+  const assignedTo = Array.isArray(assignments)
+    ? crmStore.deriveAssignedToFromAssignments(assignments, job.id)
+    : job.assignedTo || '';
+  if (assignedTo && String(assignedTo).trim() !== '') return true;
   return false;
 }
 
@@ -2351,9 +2384,10 @@ async function getContract(req, res) {
     if (!contract) return res.status(404).json({ ok: false, error: 'Contract not found.' });
 
     const jobs = await crmStore.readAll('jobs');
+    const assignments = await crmStore.readAll('assignments');
     const contractJobs = jobs
       .filter((job) => job.originContractId === contract.id)
-      .map((job) => jobView(crmStore.normalizeRecord('jobs', job)));
+      .map((job) => jobView(crmStore.normalizeRecord('jobs', job), { assignments }));
 
     return res.json({
       ok: true,
@@ -2504,6 +2538,7 @@ async function syncContractJobs(contractId, contract, ownerToken, fence) {
 
   const jobs = await crmStore.readAll('jobs');
   const contractJobs = jobs.filter((job) => job.originContractId === contractId);
+  const assignments = await crmStore.readAll('assignments');
 
   await assertContractGenerationOwnership(contractId, ownerToken, fence);
 
@@ -2516,13 +2551,14 @@ async function syncContractJobs(contractId, contract, ownerToken, fence) {
     const job = crmStore.normalizeRecord('jobs', jobRecord);
     const jobDate = job.scheduledDate;
 
-    if (isJobProtected(job)) continue;
+    if (isJobProtected(job, assignments)) continue;
 
     if (jobDate && !dateSet.has(jobDate)) {
       const result = await crmStore.cancelContractJobLease(job.id, {
         contractId,
         ownerToken,
         fence,
+        assignments,
       });
       if (result.ok) continue;
       if (result.reason === 'not_found') continue; // already gone; idempotent
@@ -2683,12 +2719,13 @@ async function generateJobs(req, res) {
         if (!updatedContract) {
           response = { status: 404, body: { ok: false, error: 'Contract not found.' } };
         } else {
+          const assignments = await crmStore.readAll('assignments');
           response = {
             status: 200,
             body: {
               ok: true,
               contract: contractView(updatedContract),
-              generated: result.created.map((j) => jobView(crmStore.normalizeRecord('jobs', j))),
+              generated: result.created.map((j) => jobView(crmStore.normalizeRecord('jobs', j), { assignments })),
               skipped: skippedIds.length + (result.skipped || []).length,
               totalEligible: dates.length,
             },
@@ -2889,4 +2926,6 @@ module.exports = {
   updatePayment,
   updateQuote,
   updateQuoteStatus,
+  jobView,
+  isJobProtected,
 };

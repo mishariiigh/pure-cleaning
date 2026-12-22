@@ -1193,7 +1193,6 @@
           + fieldHtml('scheduledDate', 'Scheduled date', { value: job.scheduledDate ? String(job.scheduledDate).slice(0, 10) : '', type: 'date' })
           + fieldHtml('startTime', 'Start time', { value: job.startTime || '', type: 'time' })
           + fieldHtml('estimatedDurationHours', 'Estimated duration (hours)', { value: hours, type: 'number', step: '0.25', min: '0.25', max: '24' })
-          + fieldHtml('assignedTo', 'Assigned staff / team', { value: job.assignedTo || '' })
           + fieldHtml('quotedAmount', 'Quoted amount ($)', { value: job.quotedAmount == null ? '' : job.quotedAmount, type: 'number', step: '0.01', min: '0' })
           + fieldHtml('depositAmount', 'Deposit amount ($)', { value: job.depositAmount == null ? '' : job.depositAmount, type: 'number', step: '0.01', min: '0' })
           + fieldHtml('finalPrice', 'Final price ($) — when completed', { value: job.finalPrice == null ? '' : job.finalPrice, type: 'number', step: '0.01', min: '0' })
@@ -1208,7 +1207,6 @@
           scheduledDate: getField('scheduledDate') || null,
           startTime: getField('startTime') || null,
           estimatedDurationMinutes: hours === '' ? null : Math.round(Number(hours) * 60),
-          assignedTo: getField('assignedTo'),
           quotedAmount: getField('quotedAmount') === '' ? 0 : Number(getField('quotedAmount')),
           depositAmount: getField('depositAmount') === '' ? 0 : Number(getField('depositAmount')),
           finalPrice: getField('finalPrice') === '' ? null : Number(getField('finalPrice')),
@@ -1479,8 +1477,7 @@
           submitLabel: 'Reschedule',
           bodyHtml: fieldHtml('scheduledDate', 'Scheduled date', { value: job.scheduledDate ? String(job.scheduledDate).slice(0, 10) : '', type: 'date', required: true })
             + fieldHtml('startTime', 'Start time', { value: job.startTime || '', type: 'time', required: true })
-            + fieldHtml('estimatedDurationHours', 'Estimated duration (hours)', { value: job.estimatedDurationMinutes == null ? '' : Number(job.estimatedDurationMinutes) / 60, type: 'number', step: '0.25', min: '0.25', max: '24' })
-            + fieldHtml('assignedTo', 'Assigned staff / team', { value: job.assignedTo || '' }),
+            + fieldHtml('estimatedDurationHours', 'Estimated duration (hours)', { value: job.estimatedDurationMinutes == null ? '' : Number(job.estimatedDurationMinutes) / 60, type: 'number', step: '0.25', min: '0.25', max: '24' }),
           onSubmit: async () => {
             const hours = getField('estimatedDurationHours');
             const result = await fetchJson(`/api/crm/jobs/${encodeURIComponent(job.id)}/reschedule`, {
@@ -1490,7 +1487,6 @@
                 scheduledDate: getField('scheduledDate'),
                 startTime: getField('startTime'),
                 estimatedDurationMinutes: hours === '' ? null : Math.round(Number(hours) * 60),
-                assignedTo: getField('assignedTo'),
               }),
             });
             await loadAll({ silent: true });

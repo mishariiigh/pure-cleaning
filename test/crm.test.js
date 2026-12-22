@@ -6,6 +6,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const crmStore = require('../models/crmStore');
+const crmController = require('../controllers/crmController');
 const { hashPassword } = require('../utils/password');
 
 function readCrmFile() {
@@ -3851,5 +3852,369 @@ test('scheduling edit vs generation locking', async (t) => {
       assert.ok(!text.includes('inviteToken'), 'inviteToken must not be exposed');
       assert.ok(!text.includes('inviteExpiresAt'), 'inviteExpiresAt must not be exposed');
     });
+
+    await t.test('27. jobs.assignedTo derives from accepted assignments, not stale stored value', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }, { id: emp2, name: 'Employee Two', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: 'stale-hacker', version: 1 }],
+        [{ id: 'a-emp1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('GET', '/api/crm/jobs');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found');
+      assert.equal(job.assignedTo, emp1, 'assignedTo must derive from accepted assignments, not stored stale value');
+      assert.equal(job.activeAssignments.length, 1);
+      assert.equal(job.activeAssignments[0].status, 'accepted');
+    });
+
+    await t.test('28. PATCH job assignedTo is ignored; projection derived from assignments', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-emp1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('PATCH', `/api/crm/jobs/${jobId}`, { assignedTo: 'hacker-direct-write', notes: 'internal note' });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.notEqual(res.json.job.assignedTo, 'hacker-direct-write', 'direct assignedTo write must not be persisted');
+
+      const list = await req('GET', `/api/crm/jobs/${jobId}`);
+      assert.equal(list.status, 200);
+      assert.equal(list.json.job.assignedTo, emp1, 'assignedTo must derive from accepted assignments');
+    });
+
+    await t.test('29. job status scheduled with assignedTo body ignores assignedTo', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'unscheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-emp1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/status`, {
+        status: 'scheduled',
+        scheduledDate: '2099-01-01',
+        startTime: '09:00',
+        assignedTo: 'hacker-direct-write',
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.job.status, 'scheduled');
+      assert.notEqual(res.json.job.assignedTo, 'hacker-direct-write');
+
+      const list = await req('GET', `/api/crm/jobs/${jobId}`);
+      assert.equal(list.status, 200);
+      assert.equal(list.json.job.assignedTo, emp1);
+    });
+
+    await t.test('30. job reschedule with assignedTo body ignores assignedTo', async () => {
+      seedDb(
+        [{ id: emp1, name: 'Employee One', status: 'active' }],
+        [{ id: jobId, status: 'scheduled', assignedTo: '', version: 1 }],
+        [{ id: 'a-emp1', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1 }]
+      );
+
+      const res = await req('POST', `/api/crm/jobs/${jobId}/reschedule`, {
+        scheduledDate: '2099-01-02',
+        startTime: '10:00',
+        estimatedDurationMinutes: 60,
+        assignedTo: 'hacker-direct-write',
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.json));
+      assert.equal(res.json.job.status, 'scheduled');
+      assert.notEqual(res.json.job.assignedTo, 'hacker-direct-write');
+
+      const list = await req('GET', `/api/crm/jobs/${jobId}`);
+      assert.equal(list.status, 200);
+      assert.equal(list.json.job.assignedTo, emp1);
+    });
+
+    await t.test('31. create job assignedTo body is ignored', async () => {
+      const cust = await req('POST', '/api/crm/customers', {
+        firstName: 'Direct', lastName: 'Write', email: 'cust-direct@example.com', phone: '4165550000',
+        serviceAddress: '1 St', billingAddress: '1 St',
+      });
+      assert.equal(cust.status, 201, JSON.stringify(cust.json));
+      const customerId = cust.json.customer.id;
+
+      const res = await req('POST', '/api/crm/jobs', {
+        customerId,
+        service: 'Direct Cleaning',
+        assignedTo: 'stale-direct-create',
+        quotedAmount: 100,
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.json));
+      assert.equal(res.json.job.assignedTo, '', 'created job assignedTo must start empty until assignments exist');
+    });
+
+    await t.test('32. customer route job list derives assignedTo from accepted assignments', async () => {
+      const db = readCrmFile();
+      db.customers = [
+        { id: 'cust-m3', name: 'M3 Customer', status: 'active', phone: '4165550001', email: 'm3@example.com', billingAddress: '1 St', serviceAddress: '1 St', firstName: 'M3', lastName: 'Customer', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 1 },
+      ];
+      db.jobs = [
+        { id: jobId, customerId: 'cust-m3', status: 'unscheduled', assignedTo: 'stale-customer-route', version: 1, scheduledDate: null, startTime: null, estimatedDurationMinutes: null, service: 'S', serviceAddress: '', instructions: '', notes: '', internalNotes: '', quotedAmount: 0, depositAmount: 0, finalPrice: null, completionDate: null, completedAt: null, cancelledAt: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), statusHistory: [{ status: 'unscheduled', at: new Date().toISOString() }] },
+      ];
+      db.assignments = [
+        { id: 'a-m3', jobId, employeeId: emp1, assignedBy: 'admin-1', assignedAt: new Date().toISOString(), status: 'accepted', version: 1, responseNote: '' },
+      ];
+      writeCrmFile(db);
+
+      const res = await req('GET', '/api/crm/customers/cust-m3');
+      assert.equal(res.status, 200);
+      const job = res.json.jobs.find((j) => j.id === jobId);
+      assert.ok(job, 'job found under customer');
+      assert.equal(job.assignedTo, emp1, 'customer route assignedTo must derive from accepted assignments');
+    });
+
+    await t.test('M3 cancelContractJobLease ignores stale stored assignedTo when no accepted assignments are supplied', async () => {
+      const contract = await makeContract('M3 Stale Assigned Co', ['mon'], '2027-01-01', '2027-01-10');
+      const store = getTestFileCrmStore();
+      const claimed = await store.claimGenerationLock(contract.id, { allowedStatuses: ['active'] });
+      assert.equal(claimed.ok, true);
+
+      const job = {
+        id: `contract_${contract.id}_20270109`,
+        status: 'scheduled',
+        originContractId: contract.id,
+        scheduledDate: '2027-01-09',
+        assignedTo: 'stale-employee',
+        cancelledAt: null,
+        version: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        statusHistory: [{ status: 'scheduled', at: new Date().toISOString() }],
+      };
+      const created = await store.createContractJobLease(job, {
+        contractId: contract.id,
+        ownerToken: claimed.ownerToken,
+        fence: claimed.fence,
+      });
+      assert.equal(created.ok, true);
+
+      const cancelled = await store.cancelContractJobLease(job.id, {
+        contractId: contract.id,
+        ownerToken: claimed.ownerToken,
+        fence: claimed.fence,
+        assignments: [],
+      });
+      assert.equal(cancelled.ok, true);
+      assert.equal(cancelled.cancelled, true);
+
+      const stored = readCrmFile().jobs.find((j) => j.id === job.id);
+      assert.equal(stored.status, 'cancelled');
+    });
+
+    await t.test('M3 cancelContractJobLease protects job when an accepted assignment is supplied', async () => {
+      const contract = await makeContract('M3 Assigned Co', ['mon'], '2027-01-01', '2027-01-10');
+      const store = getTestFileCrmStore();
+      const claimed = await store.claimGenerationLock(contract.id, { allowedStatuses: ['active'] });
+      assert.equal(claimed.ok, true);
+
+      const job = {
+        id: `contract_${contract.id}_20270110`,
+        status: 'scheduled',
+        originContractId: contract.id,
+        scheduledDate: '2027-01-10',
+        assignedTo: '',
+        cancelledAt: null,
+        version: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        statusHistory: [{ status: 'scheduled', at: new Date().toISOString() }],
+      };
+      const created = await store.createContractJobLease(job, {
+        contractId: contract.id,
+        ownerToken: claimed.ownerToken,
+        fence: claimed.fence,
+      });
+      assert.equal(created.ok, true);
+
+      const assignments = [
+        { id: 'a-1', jobId: job.id, employeeId: 'emp-1', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+      ];
+
+      const blocked = await store.cancelContractJobLease(job.id, {
+        contractId: contract.id,
+        ownerToken: claimed.ownerToken,
+        fence: claimed.fence,
+        assignments,
+      });
+      assert.equal(blocked.ok, true);
+      assert.equal(blocked.cancelled, false);
+      assert.equal(blocked.reason, 'protected');
+
+      const stored = readCrmFile().jobs.find((j) => j.id === job.id);
+      assert.equal(stored.status, 'scheduled');
   });
+});
+});
+
+test('M3 jobView derives assignedTo from accepted assignments and ignores stale stored value', () => {
+  const job = {
+    id: 'job-m3-1', status: 'unscheduled', assignedTo: 'stale-employee',
+    finalPrice: null, quotedAmount: 0, depositAmount: 0, customerId: null,
+    originQuoteId: null, service: 'Cleaning', serviceAddress: '',
+    scheduledDate: null, startTime: null, estimatedDurationMinutes: null,
+    instructions: '', notes: '', internalNotes: '',
+    completionDate: null, completedAt: null, cancelledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    statusHistory: [{ status: 'unscheduled', at: '2026-01-01T00:00:00.000Z' }],
+  };
+  const assignments = [
+    { id: 'a-2', jobId: 'job-m3-1', employeeId: 'emp-later', status: 'accepted', assignedAt: '2026-01-01T11:00:00.000Z' },
+    { id: 'a-1', jobId: 'job-m3-1', employeeId: 'emp-earlier', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+  ];
+  const before = JSON.parse(JSON.stringify(job));
+  const view = crmController.jobView(job, { customer: null, payments: [], assignments });
+  assert.equal(view.assignedTo, 'emp-earlier', 'earliest accepted assignment wins');
+  assert.notEqual(view.assignedTo, 'stale-employee', 'stale stored value must not leak');
+  assert.deepEqual(job, before, 'source job record must not be mutated by a read');
+});
+
+test('M3 jobView uses deterministic id tie-break for same assignedAt', () => {
+  const job = {
+    id: 'job-m3-2', status: 'unscheduled', assignedTo: 'stale-employee',
+    finalPrice: null, quotedAmount: 0, depositAmount: 0, customerId: null,
+    originQuoteId: null, service: 'Cleaning', serviceAddress: '',
+    scheduledDate: null, startTime: null, estimatedDurationMinutes: null,
+    instructions: '', notes: '', internalNotes: '',
+    completionDate: null, completedAt: null, cancelledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    statusHistory: [{ status: 'unscheduled', at: '2026-01-01T00:00:00.000Z' }],
+  };
+  const assignments = [
+    { id: 'a-bbb', jobId: 'job-m3-2', employeeId: 'emp-b', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+    { id: 'a-aaa', jobId: 'job-m3-2', employeeId: 'emp-a', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+  ];
+  const view = crmController.jobView(job, { customer: null, payments: [], assignments });
+  assert.equal(view.assignedTo, 'emp-a', 'lowest id wins assignedAt tie-break');
+});
+
+test('M3 jobView returns empty when only rejected/cancelled assignments exist', () => {
+  const job = {
+    id: 'job-m3-3', status: 'unscheduled', assignedTo: 'stale-employee',
+    finalPrice: null, quotedAmount: 0, depositAmount: 0, customerId: null,
+    originQuoteId: null, service: 'Cleaning', serviceAddress: '',
+    scheduledDate: null, startTime: null, estimatedDurationMinutes: null,
+    instructions: '', notes: '', internalNotes: '',
+    completionDate: null, completedAt: null, cancelledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    statusHistory: [{ status: 'unscheduled', at: '2026-01-01T00:00:00.000Z' }],
+  };
+  const assignments = [
+    { id: 'a-1', jobId: 'job-m3-3', employeeId: 'emp-x', status: 'rejected', assignedAt: '2026-01-01T10:00:00.000Z' },
+    { id: 'a-2', jobId: 'job-m3-3', employeeId: 'emp-y', status: 'cancelled', assignedAt: '2026-01-01T11:00:00.000Z' },
+  ];
+  const view = crmController.jobView(job, { customer: null, payments: [], assignments });
+  assert.equal(view.assignedTo, '', 'rejected/cancelled assignments must not assign');
+});
+
+test('M3 jobView returns empty for a legacy job with no assignments', () => {
+  const job = {
+    id: 'job-m3-5', status: 'unscheduled', assignedTo: '',
+    finalPrice: null, quotedAmount: 0, depositAmount: 0, customerId: null,
+    originQuoteId: null, service: 'Cleaning', serviceAddress: '',
+    scheduledDate: null, startTime: null, estimatedDurationMinutes: null,
+    instructions: '', notes: '', internalNotes: '',
+    completionDate: null, completedAt: null, cancelledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    statusHistory: [{ status: 'unscheduled', at: '2026-01-01T00:00:00.000Z' }],
+  };
+  const view = crmController.jobView(job, { customer: null, payments: [], assignments: [] });
+  assert.equal(view.assignedTo, '', 'legacy job without assignments resolves to empty');
+});
+
+test('M3 isJobProtected does not protect stale stored assignedTo with no accepted assignments', () => {
+  const job = { id: 'job-p-1', status: 'unscheduled', assignedTo: 'stale-employee' };
+  assert.equal(crmController.isJobProtected(job, []), false, 'stale stored value alone must not protect');
+});
+
+test('M3 isJobProtected protects job with one accepted assignment', () => {
+  const job = { id: 'job-p-2', status: 'unscheduled', assignedTo: '' };
+  const assignments = [ { id: 'a-1', jobId: 'job-p-2', employeeId: 'emp-1', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' } ];
+  assert.equal(crmController.isJobProtected(job, assignments), true, 'accepted assignment protects job');
+});
+
+test('M3 isJobProtected protects job with multiple accepted assignments', () => {
+  const job = { id: 'job-p-3', status: 'unscheduled', assignedTo: '' };
+  const assignments = [
+    { id: 'a-1', jobId: 'job-p-3', employeeId: 'emp-1', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+    { id: 'a-2', jobId: 'job-p-3', employeeId: 'emp-2', status: 'accepted', assignedAt: '2026-01-01T11:00:00.000Z' },
+  ];
+  assert.equal(crmController.isJobProtected(job, assignments), true, 'multiple accepted assignments protect job');
+});
+
+test('M3 isJobProtected does not protect rejected or cancelled assignments only', () => {
+  const job = { id: 'job-p-4', status: 'unscheduled', assignedTo: 'stale-employee' };
+  const assignments = [
+    { id: 'a-1', jobId: 'job-p-4', employeeId: 'emp-1', status: 'rejected', assignedAt: '2026-01-01T10:00:00.000Z' },
+    { id: 'a-2', jobId: 'job-p-4', employeeId: 'emp-2', status: 'cancelled', assignedAt: '2026-01-01T11:00:00.000Z' },
+  ];
+  assert.equal(crmController.isJobProtected(job, assignments), false, 'rejected/cancelled only must not protect');
+});
+
+test('M3 isJobProtected protects protected statuses independently of assignment state', () => {
+  for (const status of ['completed', 'in_progress', 'confirmed', 'cancelled', 'no_show']) {
+    const job = { id: 'job-p-5', status, assignedTo: '' };
+    assert.equal(crmController.isJobProtected(job, []), true, `${status} must be protected`);
+  }
+});
+
+function m3Job(overrides = {}) {
+  return {
+    id: 'job-m3-cleanup',
+    status: 'unscheduled',
+    assignedTo: 'stale-employee',
+    finalPrice: null,
+    quotedAmount: 0,
+    depositAmount: 0,
+    customerId: null,
+    originQuoteId: null,
+    service: 'Cleaning',
+    serviceAddress: '',
+    scheduledDate: null,
+    startTime: null,
+    estimatedDurationMinutes: null,
+    instructions: '',
+    notes: '',
+    internalNotes: '',
+    completionDate: null,
+    completedAt: null,
+    cancelledAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    version: 1,
+    statusHistory: [{ status: 'unscheduled', at: '2026-01-01T00:00:00.000Z' }],
+    ...overrides,
+  };
+}
+
+test('M3 jobView missing assignment data ignores stale stored value', () => {
+  const job = m3Job({ id: 'job-m3-cleanup-1' });
+  const before = JSON.parse(JSON.stringify(job));
+
+  // No assignments supplied at all (defaults to empty): must not leak stored value.
+  const viewNoArg = crmController.jobView(job, { customer: null, payments: [] });
+  assert.equal(viewNoArg.assignedTo, '', 'missing assignment data must not fall back to stored value');
+
+  // Explicit empty assignment list: same result.
+  const viewEmpty = crmController.jobView(job, { customer: null, payments: [], assignments: [] });
+  assert.equal(viewEmpty.assignedTo, '', 'empty assignment list yields empty assignedTo');
+
+  assert.deepEqual(job, before, 'source job record must not be mutated by a read');
+});
+
+test('M3 jobView ignores stale stored value when assignments are supplied', () => {
+  const job = m3Job({ id: 'job-m3-cleanup-2' });
+  const assignments = [
+    { id: 'a-1', jobId: 'job-m3-cleanup-2', employeeId: 'emp-earlier', status: 'accepted', assignedAt: '2026-01-01T10:00:00.000Z' },
+  ];
+  const view = crmController.jobView(job, { customer: null, payments: [], assignments });
+  assert.equal(view.assignedTo, 'emp-earlier', 'derived assignedTo wins over stale stored value');
+  assert.notEqual(view.assignedTo, 'stale-employee', 'stale stored value must not leak');
 });

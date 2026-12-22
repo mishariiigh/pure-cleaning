@@ -1253,7 +1253,7 @@ function createContractJobLeaseLocal(jobRecord, {
   return { ok: true, created: true, record: normalizeRecord('jobs', normalized) };
 }
 
-function cancelContractJobLeaseLocal(jobId, { contractId, ownerToken, fence, now }) {
+function cancelContractJobLeaseLocal(jobId, { contractId, ownerToken, fence, now, assignments }) {
   if (typeof jobId !== 'string' || jobId === ''
     || typeof contractId !== 'string' || contractId === ''
     || typeof ownerToken !== 'string' || ownerToken === '') {
@@ -1308,7 +1308,13 @@ function cancelContractJobLeaseLocal(jobId, { contractId, ownerToken, fence, now
   }
 
   const protectedStatuses = new Set(['completed', 'in_progress', 'confirmed', 'no_show']);
-  const assignedTo = job.assignedTo;
+  // Derive assignedTo from authoritative assignment data when supplied, so a
+  // stale stored `jobs.assignedTo` cannot incorrectly protect a job. Falls back
+  // to the stored value only when no assignment data is provided (direct
+  // storage-API callers that do not load assignments).
+  const assignedTo = Array.isArray(assignments)
+    ? deriveAssignedToFromAssignments(assignments, job.id)
+    : job.assignedTo || '';
   const hasAssignedTo = assignedTo !== undefined && assignedTo !== null
     && assignedTo !== false && assignedTo !== 0 && assignedTo !== '';
   if (protectedStatuses.has(job.status)
@@ -1665,7 +1671,7 @@ async function createContractJobLease(jobRecord, options = {}) {
  * and fence.
  */
 async function cancelContractJobLease(jobId, options = {}) {
-  const { contractId, ownerToken, fence } = options;
+  const { contractId, ownerToken, fence, assignments } = options;
   if (typeof jobId !== 'string' || jobId === ''
     || typeof contractId !== 'string' || contractId === ''
     || typeof ownerToken !== 'string' || ownerToken === '') {
@@ -1685,6 +1691,7 @@ async function cancelContractJobLease(jobId, options = {}) {
       ownerToken,
       fence: lockFence,
       now,
+      assignments,
     });
   }
 
@@ -2407,10 +2414,8 @@ async function update(collection, id, updater, options = {}) {
  * projection recalculation.
  */
 
-function recalculateAssignedToInDb(db, jobId) {
-  const assignments = db.assignments || [];
-  const jobs = db.jobs || [];
-
+function deriveAssignedToFromAssignments(assignments, jobId) {
+  if (!Array.isArray(assignments) || jobId === undefined || jobId === null) return '';
   const accepted = assignments
     .filter((item) => item && item.jobId === jobId && item.status === 'accepted')
     .sort((a, b) => {
@@ -2419,8 +2424,14 @@ function recalculateAssignedToInDb(db, jobId) {
       if (atA !== atB) return atA < atB ? -1 : 1;
       return (a.id || '') < (b.id || '') ? -1 : 1;
     });
+  return accepted.length > 0 ? accepted[0].employeeId || '' : '';
+}
 
-  const assignedTo = accepted.length > 0 ? accepted[0].employeeId : '';
+function recalculateAssignedToInDb(db, jobId) {
+  const assignments = db.assignments || [];
+  const jobs = db.jobs || [];
+
+  const assignedTo = deriveAssignedToFromAssignments(assignments, jobId);
 
   const jobIndex = jobs.findIndex((item) => item && item.id === jobId);
   if (jobIndex === -1) return null;
@@ -2907,6 +2918,7 @@ module.exports = {
   createMany,
   cancelContractJobLease,
   DEFAULT_GENERATION_LOCK_TTL_MS,
+  deriveAssignedToFromAssignments,
   getAssignment,
   getById,
   isGenerationLockExpired,
