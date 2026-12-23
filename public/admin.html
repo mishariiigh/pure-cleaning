@@ -101,8 +101,8 @@
       .assignment-table .row-actions { flex-direction: column; align-items: stretch; }
       .assignment-employee-list { display: flex; flex-direction: column; gap: .5rem; }
       .assignment-employee-option { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
-      .assignment-employee-option input { flex: 0 0 auto; margin: 0; }
-      .assignment-employee-option .emp-text { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+      .assignment-employee-option input[type="checkbox"] { flex: 0 0 auto; width: auto; margin: 0; }
+      .assignment-employee-option .emp-text { display: flex; flex-direction: column; gap: .15rem; flex: 1 1 auto; min-width: 0; }
       .assignment-employee-option .emp-name { font-weight: 600; }
       .assignment-employee-option .emp-email { color: var(--muted); font-size: .85rem; word-break: break-word; overflow-wrap: anywhere; }
       .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
