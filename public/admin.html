@@ -89,6 +89,12 @@
       .assignment-table th, .assignment-table td { white-space: nowrap; }
       .assignment-table td.allow-wrap, .assignment-table th.allow-wrap { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
       .assignment-table .emp-cell strong, .assignment-table .emp-cell small { display: block; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+      .assignment-employee-list { display: flex; flex-direction: column; gap: .5rem; }
+      .assignment-employee-option { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
+      .assignment-employee-option input { flex: 0 0 auto; margin: 0; }
+      .assignment-employee-option .emp-text { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+      .assignment-employee-option .emp-name { font-weight: 600; }
+      .assignment-employee-option .emp-email { color: var(--muted); font-size: .85rem; word-break: break-word; overflow-wrap: anywhere; }
       .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
       .modal-head h2 { margin: 0; color: var(--primary-dark); font-size: 1.35rem; }
       .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
@@ -2026,12 +2032,14 @@
             <div id="assign-employee-section" style="margin-top:1.5rem; padding-top:1rem; border-top:1px solid var(--line);">
               <h3 style="color:var(--primary-dark); margin:0 0 .75rem;">Assign employees</h3>
               <p class="muted">Select active employees to assign. Employees already assigned (pending or accepted) are not shown.</p>
-              <div class="form-grid" id="assign-employee-list">
+              <div class="assignment-employee-list" id="assign-employee-list">
                 ${availableEmployees.map((e) => `
-                  <label style="display:flex; align-items:center; gap:.5rem; padding:.4rem .6rem; border:1px solid var(--line); border-radius:10px; background:#fff; cursor:pointer;">
+                  <label class="assignment-employee-option">
                     <input type="checkbox" name="assignEmployee" value="${e.id}" />
-                    <span style="flex:1;">${escapeHtml(e.name || `${e.firstName} ${e.lastName}`)}</span>
-                    <small style="color:var(--muted);">${escapeHtml(e.email || '')}</small>
+                    <div class="emp-text">
+                      <span class="emp-name">${escapeHtml(e.name || `${e.firstName} ${e.lastName}`)}</span>
+                      <span class="emp-email">${escapeHtml(e.email || '')}</span>
+                    </div>
                   </label>
                 `).join('')}
               </div>
