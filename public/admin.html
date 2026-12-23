@@ -85,9 +85,11 @@
       .modal-panel { background: #fff; border-radius: 20px; width: min(820px, 100%); padding: 1.4rem; margin: 2rem 0; box-shadow: 0 24px 60px rgba(12,44,71,.25); }
       .modal-panel.small { width: min(520px, 100%); }
       .modal-panel.wide { width: min(980px, 100%); }
-      .assignment-table { min-width: 900px; }
-      .assignment-table th, .assignment-table td { white-space: nowrap; }
-      .assignment-table td.allow-wrap, .assignment-table th.allow-wrap { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+      .assignment-table { table-layout: fixed; width: 100%; min-width: 1220px; }
+      .assignment-table th, .assignment-table td { white-space: nowrap; vertical-align: top; }
+      .assignment-table th { white-space: nowrap; }
+      .assignment-table td.allow-wrap { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+      .assignment-table .emp-cell { white-space: normal; }
       .assignment-table .emp-cell strong, .assignment-table .emp-cell small { display: block; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
       .assignment-employee-list { display: flex; flex-direction: column; gap: .5rem; }
       .assignment-employee-option { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
@@ -2000,7 +2002,18 @@
         let html = `<p><strong>Summary:</strong> ${summaryParts.length ? summaryParts.join(', ') : 'No employees assigned.'}</p>`;
 
         if (assignments.length) {
-          html += `<div class="table-wrap"><table class="assignment-table"><thead><tr><th class="allow-wrap">Employee</th><th>Status</th><th>Assigned</th><th>Completed</th><th>Actual duration</th><th class="allow-wrap">Response note</th><th class="allow-wrap">Completion note</th><th>Actions</th></tr></thead><tbody>`;
+          html += `<div class="table-wrap"><table class="assignment-table">
+            <colgroup>
+              <col style="width:220px" />
+              <col style="width:110px" />
+              <col style="width:175px" />
+              <col style="width:175px" />
+              <col style="width:115px" />
+              <col style="width:160px" />
+              <col style="width:160px" />
+              <col style="width:100px" />
+            </colgroup>
+            <thead><tr><th>Employee</th><th>Status</th><th>Assigned</th><th>Completed</th><th>Actual duration</th><th>Response note</th><th>Completion note</th><th>Actions</th></tr></thead><tbody>`;
           html += assignments.map((a) => {
             const emp = a.employee || activeEmployees.get(a.employeeId);
             const empName = emp
