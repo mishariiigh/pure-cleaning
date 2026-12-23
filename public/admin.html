@@ -84,6 +84,11 @@
       .modal-overlay[hidden] { display: none; }
       .modal-panel { background: #fff; border-radius: 20px; width: min(820px, 100%); padding: 1.4rem; margin: 2rem 0; box-shadow: 0 24px 60px rgba(12,44,71,.25); }
       .modal-panel.small { width: min(520px, 100%); }
+      .modal-panel.wide { width: min(980px, 100%); }
+      .assignment-table { min-width: 900px; }
+      .assignment-table th, .assignment-table td { white-space: nowrap; }
+      .assignment-table td.allow-wrap, .assignment-table th.allow-wrap { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+      .assignment-table .emp-cell strong, .assignment-table .emp-cell small { display: block; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
       .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
       .modal-head h2 { margin: 0; color: var(--primary-dark); font-size: 1.35rem; }
       .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
@@ -383,7 +388,7 @@
     </div>
 
     <div id="assignment-modal" class="modal-overlay" hidden>
-      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="assignment-title">
+      <div class="modal-panel wide" role="dialog" aria-modal="true" aria-labelledby="assignment-title">
         <div class="modal-head">
           <h2 id="assignment-title">Assignments</h2>
           <button type="button" class="btn ghost" id="assignment-close">Close</button>
@@ -1989,7 +1994,7 @@
         let html = `<p><strong>Summary:</strong> ${summaryParts.length ? summaryParts.join(', ') : 'No employees assigned.'}</p>`;
 
         if (assignments.length) {
-          html += `<table><thead><tr><th>Employee</th><th>Status</th><th>Assigned</th><th>Completed</th><th>Actual duration</th><th>Response note</th><th>Completion note</th><th>Actions</th></tr></thead><tbody>`;
+          html += `<div class="table-wrap"><table class="assignment-table"><thead><tr><th class="allow-wrap">Employee</th><th>Status</th><th>Assigned</th><th>Completed</th><th>Actual duration</th><th class="allow-wrap">Response note</th><th class="allow-wrap">Completion note</th><th>Actions</th></tr></thead><tbody>`;
           html += assignments.map((a) => {
             const emp = a.employee || activeEmployees.get(a.employeeId);
             const empName = emp
@@ -1998,17 +2003,17 @@
             const empEmail = emp ? (emp.email || '') : '';
             const canCancel = a.status === 'pending' || a.status === 'accepted';
             return `<tr>
-              <td><strong>${escapeHtml(empName)}</strong><small>${escapeHtml(empEmail)}</small></td>
+              <td class="allow-wrap emp-cell"><strong>${escapeHtml(empName)}</strong><small>${escapeHtml(empEmail)}</small></td>
               <td>${badge(a.status)}</td>
               <td>${escapeHtml(formatDateTime(a.assignedAt))}</td>
               <td>${escapeHtml(formatDateTime(a.completedAt))}</td>
               <td>${a.actualDurationMinutes ? escapeHtml(a.actualDurationMinutes) + ' min' : '—'}</td>
-              <td>${escapeHtml(a.responseNote || '—')}</td>
-              <td>${escapeHtml(a.completionNote || '—')}</td>
+              <td class="allow-wrap">${escapeHtml(a.responseNote || '—')}</td>
+              <td class="allow-wrap">${escapeHtml(a.completionNote || '—')}</td>
               <td><div class="row-actions">${canCancel ? `<button type="button" class="btn small danger" data-assign-cancel="${a.id}">Cancel</button>` : '<span class="muted">—</span>'}</div></td>
             </tr>`;
           }).join('');
-          html += `</tbody></table>`;
+          html += `</tbody></table></div>`;
         } else {
           html += '<p class="empty">No assignments for this job.</p>';
         }
