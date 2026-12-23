@@ -154,7 +154,7 @@
       }
       .jobs-panel { display: none; }
       .jobs-panel.active { display: block; }
-      .jobs-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+      .jobs-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
       .job-card {
         background: var(--white);
         border: 1px solid var(--line);
@@ -164,6 +164,8 @@
         display: flex;
         flex-direction: column;
         gap: 0.75rem;
+        min-width: 0;
+        max-width: 100%;
       }
       .job-card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
       .job-card h3 { margin: 0; font-size: 1.1rem; color: var(--navy); }
@@ -185,7 +187,8 @@
       .job-meta .meta-label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
       .job-meta .meta-value { color: var(--text); font-weight: 600; }
       .job-instructions { margin-top: 0.25rem; padding: 0.75rem; background: var(--gray-bg); border-radius: 8px; font-size: 0.85rem; color: var(--text); }
-      .job-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+      .job-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; min-width: 0; }
+      .job-actions .complete-form { flex: 1 1 100%; min-width: 0; width: 100%; }
       .job-actions .btn-accept {
         background: var(--green-dark);
         color: #fff;
@@ -250,6 +253,7 @@
       .complete-form .form-group input,
       .complete-form .form-group textarea {
         width: 100%;
+        min-width: 0;
         border: 1px solid var(--line);
         border-radius: 8px;
         padding: 0.6rem;
@@ -587,11 +591,11 @@
                 <div class="meta-item"><span class="meta-label">Assigned</span><span class="meta-value">${escapeHtml(assignedAt)}</span></div>
               </div>
               ${instructions}
-              <div style="margin-top:0.5rem;"><span class="meta-label">Response</span><span class="meta-value">${escapeHtml(respondedAt)}</span></div>
+              <div style="margin-top:0.5rem;"><span class="meta-label">Response</span> <span class="meta-value">${escapeHtml(respondedAt)}</span></div>
               ${responseNote}
               ${isCompleted ? `
-                <div style="margin-top:0.5rem;"><span class="meta-label">Completed</span><span class="meta-value">${escapeHtml(completedAt)}</span></div>
-                <div style="margin-top:0.5rem;"><span class="meta-label">Actual duration</span><span class="meta-value">${escapeHtml(actualDuration)}</span></div>
+                <div style="margin-top:0.5rem;"><span class="meta-label">Completed</span> <span class="meta-value">${escapeHtml(completedAt)}</span></div>
+                <div style="margin-top:0.5rem;"><span class="meta-label">Actual duration</span> <span class="meta-value">${escapeHtml(actualDuration)}</span></div>
                 ${completionNote}
               ` : ''}
               <div class="job-actions">
