@@ -27,7 +27,13 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
-const isProduction = process.env.NODE_ENV === 'production';
+const isOnVercel = Boolean(process.env.VERCEL);
+const isProduction = isOnVercel
+  ? process.env.VERCEL_ENV === 'production'
+  : process.env.NODE_ENV === 'production';
+// On Vercel both Production and Preview use HTTPS, so cookies are always
+// secure there. Outside Vercel, secure follows production detection.
+const useSecureCookies = isOnVercel ? true : isProduction;
 
 function normalizeOrigin(origin) {
   return String(origin || '').trim().replace(/\/+$/, '');
@@ -90,7 +96,7 @@ app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
   res.cookie(ADMIN_SESSION_NAME, createAdminSession(adminConfig.secret, getAdminAuthVersion()), {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: useSecureCookies,
     maxAge: 1000 * 60 * 60 * 8,
   });
 
@@ -98,7 +104,7 @@ app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
 });
 
 app.post('/api/admin/logout', (req, res) => {
-  res.clearCookie(ADMIN_SESSION_NAME, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+  res.clearCookie(ADMIN_SESSION_NAME, { httpOnly: true, sameSite: 'lax', secure: useSecureCookies });
   return res.json({ ok: true, message: 'Logged out.' });
 });
 

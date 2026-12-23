@@ -34,7 +34,7 @@ async function waitForHealth(base) {
   throw new Error('test server did not become ready');
 }
 
-async function startServer({ allowedOrigins, vercel = false, nodeEnv = 'production' }) {
+async function startServer({ allowedOrigins, vercel = false, vercelEnv, nodeEnv = 'production' }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pure-security-test-'));
   fs.writeFileSync(path.join(tmpDir, 'crm.json'), JSON.stringify({
     customers: [], leads: [], quotes: [], jobs: [], payments: [], employees: [],
@@ -57,11 +57,13 @@ async function startServer({ allowedOrigins, vercel = false, nodeEnv = 'producti
     NODE_ENV: nodeEnv,
   };
   delete env.VERCEL;
+  delete env.VERCEL_ENV;
   delete env.UPSTASH_REDIS_REST_URL;
   delete env.UPSTASH_REDIS_REST_TOKEN;
   if (allowedOrigins === null) delete env.ALLOWED_ORIGINS;
   else env.ALLOWED_ORIGINS = allowedOrigins;
   if (vercel) env.VERCEL = '1';
+  if (vercel && vercelEnv !== undefined) env.VERCEL_ENV = vercelEnv;
 
   const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
@@ -262,4 +264,120 @@ test('M1 default (no VERCEL) keeps the login limiter on the direct socket', asyn
     body: { password: 'wrong-password' },
   });
   assert.equal(limited.status, 429);
+});
+test('M3 Vercel Production with NODE_ENV=development still treats production as active', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, vercelEnv: 'production', nodeEnv: 'development' });
+  t.after(() => server.stop());
+
+  const blocked = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null);
+
+  const sameOrigin = await request(server.base, 'GET', '/api/health', { origin: server.base });
+  assert.equal(sameOrigin.status, 200);
+});
+
+test('M3 Vercel Preview is not production: fail-closed off, permissive with empty allowlist', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, vercelEnv: 'preview', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const allowed = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://evil.test');
+});
+
+test('M3 Vercel with missing VERCEL_ENV is not production', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const allowed = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(allowed.status, 200);
+});
+
+test('M3 Vercel with unknown VERCEL_ENV is not production', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, vercelEnv: 'staging', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const allowed = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(allowed.status, 200);
+});
+
+test('M3 non-Vercel production fails closed for untrusted origins', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const blocked = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get('access-control-allow-origin'), null);
+
+  const sameOrigin = await request(server.base, 'GET', '/api/health', { origin: server.base });
+  assert.equal(sameOrigin.status, 200);
+});
+
+test('M3 non-Vercel development is permissive with empty allowlist', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'development' });
+  t.after(() => server.stop());
+
+  const allowed = await request(server.base, 'GET', '/api/health', { origin: 'http://evil.test' });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://evil.test');
+});
+
+test('M3 same-origin production request passes CORS fail-closed', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const res = await request(server.base, 'GET', '/api/health', { origin: server.base });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('access-control-allow-origin'), null);
+});
+
+test('M3 untrusted origin rejected on OPTIONS preflight in production', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const blocked = await request(server.base, 'OPTIONS', '/api/admin/login', { origin: 'http://evil.test', preflight: true });
+  assert.equal(blocked.status, 403);
+});
+
+test('M3 secure cookie in Vercel Production', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, vercelEnv: 'production', nodeEnv: 'development' });
+  t.after(() => server.stop());
+
+  const res = await request(server.base, 'POST', '/api/admin/login', { body: { password: ADMIN_PASSWORD } });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie') || '';
+  assert.ok(setCookie.includes('Secure'), 'expected Secure attribute on production cookie');
+  assert.ok(setCookie.includes('HttpOnly'), 'expected HttpOnly attribute');
+  assert.ok(setCookie.includes('SameSite=Lax'), 'expected SameSite=Lax attribute');
+});
+
+test('M3 secure cookie in Vercel Preview', async (t) => {
+  const server = await startServer({ allowedOrigins: '', vercel: true, vercelEnv: 'preview', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const res = await request(server.base, 'POST', '/api/admin/login', { body: { password: ADMIN_PASSWORD } });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie') || '';
+  assert.ok(setCookie.includes('Secure'), 'expected Secure attribute on preview cookie');
+});
+
+test('M3 non-Vercel production secure cookie', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'production' });
+  t.after(() => server.stop());
+
+  const res = await request(server.base, 'POST', '/api/admin/login', { body: { password: ADMIN_PASSWORD } });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie') || '';
+  assert.ok(setCookie.includes('Secure'), 'expected Secure attribute on production cookie');
+});
+
+test('M3 non-Vercel development cookie not secure', async (t) => {
+  const server = await startServer({ allowedOrigins: '', nodeEnv: 'development' });
+  t.after(() => server.stop());
+
+  const res = await request(server.base, 'POST', '/api/admin/login', { body: { password: ADMIN_PASSWORD } });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get('set-cookie') || '';
+  assert.ok(!setCookie.includes('Secure'), 'expected no Secure attribute in development');
 });
