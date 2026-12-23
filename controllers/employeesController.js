@@ -1,5 +1,6 @@
 const crmStore = require('../models/crmStore');
 const { hashPassword, verifyPassword, newInviteToken, hashToken } = require('../utils/password');
+const { resolveAppBaseUrl } = require('../utils/appUrl');
 const {
   EMPLOYEE_SESSION_NAME,
   SESSION_TTL_MS,
@@ -310,6 +311,17 @@ async function updateEmployeeStatus(req, res) {
 // overwritten by ordinary invitation generation.
 async function inviteEmployee(req, res) {
   try {
+    // Resolve and validate the canonical application URL BEFORE creating or
+    // persisting the invitation, so a fail-closed URL configuration can never
+    // leave behind a newly created, unusable invitation. No raw token is
+    // returned when URL resolution fails.
+    const appBaseUrl = resolveAppBaseUrl();
+    if (!appBaseUrl) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Invitation links are not configured. Set APP_URL to the deployed site URL.',
+      });
+    }
     const token = newInviteToken();
     const now = Date.now();
     const invitedAt = new Date().toISOString();
@@ -333,7 +345,7 @@ async function inviteEmployee(req, res) {
       // Raw token returned once — never stored, never included in later responses.
       inviteToken: token,
       inviteExpiresAt,
-      inviteUrl: `${req.appBaseUrl || ''}/employee?invite=${encodeURIComponent(token)}`,
+      inviteUrl: `${appBaseUrl}/employee?invite=${encodeURIComponent(token)}`,
     });
   } catch (err) {
     return sendError(res, err, 'Unable to create invitation.');
@@ -344,6 +356,14 @@ async function inviteEmployee(req, res) {
 // have a password and need to reset it. Invalidates any previous invitation.
 async function resetEmployeePassword(req, res) {
   try {
+    // Same fail-closed-before-persist rule as inviteEmployee.
+    const appBaseUrl = resolveAppBaseUrl();
+    if (!appBaseUrl) {
+      return res.status(503).json({
+        ok: false,
+        error: 'Invitation links are not configured. Set APP_URL to the deployed site URL.',
+      });
+    }
     const token = newInviteToken();
     const now = Date.now();
     const invitedAt = new Date().toISOString();
@@ -367,7 +387,7 @@ async function resetEmployeePassword(req, res) {
       ok: true,
       inviteToken: token,
       inviteExpiresAt,
-      inviteUrl: `${req.appBaseUrl || ''}/employee?invite=${encodeURIComponent(token)}`,
+      inviteUrl: `${appBaseUrl}/employee?invite=${encodeURIComponent(token)}`,
     });
   } catch (err) {
     return sendError(res, err, 'Unable to create password-reset invitation.');
