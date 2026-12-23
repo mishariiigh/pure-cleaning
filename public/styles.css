@@ -957,6 +957,15 @@ textarea {
 
 .contract-highlight p { color: var(--muted); margin: 0; }
 
+/* ---------- Compliance & credibility ---------- */
+
+.compliance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -1029,6 +1038,7 @@ textarea {
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contract-highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compliance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 860px) {
@@ -1092,7 +1102,8 @@ textarea {
   .two-col,
   .feature-panel,
   .area-grid,
-  .contract-highlights {
+  .contract-highlights,
+  .compliance-grid {
     grid-template-columns: 1fr;
   }
 
