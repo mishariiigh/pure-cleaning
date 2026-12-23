@@ -118,6 +118,14 @@ app.get('/services', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'services.html'));
 });
 
+app.get('/commercial', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'commercial.html'));
+});
+
+app.get('/areas', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'areas.html'));
+});
+
 app.get('/employee', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'employee.html'));
 });

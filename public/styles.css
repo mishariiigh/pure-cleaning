@@ -867,6 +867,96 @@ textarea {
 
 .cta-panel p { color: rgba(255, 255, 255, 0.78); margin: 0; max-width: 520px; }
 
+/* ---------- Service areas ---------- */
+
+.area-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.area-card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.6rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.area-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.18rem;
+  color: var(--navy);
+}
+
+.area-card p { color: var(--muted); margin: 0 0 0.9rem; }
+
+.area-card .area-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.area-card .area-tags li {
+  background: var(--ice);
+  color: var(--navy-dark);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.area-note {
+  margin-top: 1.8rem;
+  background: var(--white);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1.4rem 1.6rem;
+  color: var(--muted);
+}
+
+/* ---------- Commercial contracts ---------- */
+
+.contract-highlights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+
+.contract-highlight {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.6rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.contract-highlight .feature-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--ice);
+  margin-bottom: 0.9rem;
+}
+
+.contract-highlight .feature-icon svg { width: 24px; height: 24px; color: var(--aqua-dark); }
+
+.contract-highlight strong {
+  display: block;
+  color: var(--navy);
+  margin-bottom: 0.4rem;
+}
+
+.contract-highlight p { color: var(--muted); margin: 0; }
+
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -937,6 +1027,8 @@ textarea {
   .three-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .faq-grid { grid-template-columns: 1fr; }
   .footer-grid { grid-template-columns: 1fr 1fr; }
+  .area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contract-highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 860px) {
@@ -998,7 +1090,9 @@ textarea {
 @media (max-width: 560px) {
   .three-up,
   .two-col,
-  .feature-panel {
+  .feature-panel,
+  .area-grid,
+  .contract-highlights {
     grid-template-columns: 1fr;
   }
 
