@@ -86,11 +86,19 @@
       .modal-panel.small { width: min(520px, 100%); }
       .modal-panel.wide { width: min(980px, 100%); }
       .assignment-table { table-layout: fixed; width: 100%; min-width: 1220px; }
-      .assignment-table th, .assignment-table td { white-space: nowrap; vertical-align: top; }
-      .assignment-table th { white-space: normal; word-break: normal; overflow-wrap: normal; padding: .8rem .75rem; }
-      .assignment-table td.allow-wrap { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
-      .assignment-table .emp-cell { white-space: normal; }
+      .assignment-table th, .assignment-table td {
+        padding: .8rem 1rem;
+        border-right: 1px solid var(--line);
+        vertical-align: top;
+        white-space: normal;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+      .assignment-table th:last-child, .assignment-table td:last-child { border-right: none; }
+      .assignment-table th { padding: .8rem 1rem; line-height: 1.4; }
       .assignment-table .emp-cell strong, .assignment-table .emp-cell small { display: block; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+      .assignment-table .emp-cell strong { margin-bottom: .3rem; }
+      .assignment-table .row-actions { flex-direction: column; align-items: stretch; }
       .assignment-employee-list { display: flex; flex-direction: column; gap: .5rem; }
       .assignment-employee-option { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
       .assignment-employee-option input { flex: 0 0 auto; margin: 0; }
