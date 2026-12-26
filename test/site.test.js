@@ -95,7 +95,7 @@ test('site: the homepage has only its five sections, in order', () => {
   const sections = [...main.matchAll(/<section\b([^>]*)>/g)].map(([, attrs]) => (attrs.match(/id="([^"]+)"/) || attrs.match(/class="([^"]+)"/))[1]);
   assert.deepEqual(sections, ['hero', 'services', 'areas', 'faq', 'contact']);
   assert.equal(main.match(/class="faq-item"/g).length, 4);
-  assert.doesNotMatch(html['/'], /\u2014/);
+  for (const route of ['/', '/about', '/privacy']) assert.doesNotMatch(html[route], /\u2014/, route);
 });
 
 test('site: unknown URLs return the 404 page with status 404', async () => {
