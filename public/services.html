@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#123B5D" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Services | Pure Cleaning" />
+    <meta property="og:title" content="Home &amp; Business Cleaning Services in Ottawa | Pure Cleaning" />
     <meta
       property="og:description"
       content="Explore Pure Cleaning's services: residential and commercial cleaning, deep cleaning, move in/out cleaning, and flexible recurring plans."
@@ -13,10 +13,15 @@
     <link rel="canonical" href="https://purecleaningco.ca/services" />
     <meta property="og:url" content="https://purecleaningco.ca/services" />
     <meta property="og:site_name" content="Pure Cleaning" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Services | Pure Cleaning" />
+    <meta property="og:image" content="https://purecleaningco.ca/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pure Cleaning: reliable cleaning for homes and businesses" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://purecleaningco.ca/og-image.jpg" />
+    <meta name="twitter:title" content="Home &amp; Business Cleaning Services in Ottawa | Pure Cleaning" />
     <meta name="twitter:description" content="Explore Pure Cleaning's services: residential and commercial cleaning, deep cleaning, move in/out cleaning, and flexible recurring plans." />
-    <title>Services | Pure Cleaning</title>
+    <title>Home &amp; Business Cleaning Services in Ottawa | Pure Cleaning</title>
     <meta
       name="description"
       content="Explore Pure Cleaning's services: residential and commercial cleaning, deep cleaning, move in/out cleaning, and flexible recurring plans. Request a free quote."
@@ -92,11 +97,19 @@
 
         <nav class="main-nav" id="main-nav" aria-label="Main navigation">
           <a href="/">Home</a>
-          <a href="/services" aria-current="page">Services</a>
+          <details class="nav-menu">
+            <summary class="is-current">Services</summary>
+            <div class="nav-menu-list">
+              <a href="/services" aria-current="page">All services</a>
+              <a href="/services#residential">Residential Cleaning</a>
+              <a href="/commercial#services">Commercial Cleaning</a>
+              <a href="/commercial#industries">Industries We Serve</a>
+            </div>
+          </details>
           <a href="/commercial">Commercial Contracts</a>
           <a href="/areas">Areas We Serve</a>
           <a href="/about">About</a>
-          <a href="/#faq">FAQ</a>
+          <a href="/#contact">Contact</a>
           <a href="/#contact" class="nav-cta">Get a Free Quote</a>
         </nav>
       </div>
@@ -115,13 +128,17 @@
 
       <section class="section" style="padding-top: 1rem;">
         <div class="container">
+          <div class="section-heading center">
+            <h2>Choose the clean that fits your space.</h2>
+          </div>
+
           <div class="service-detail-grid">
-            <article class="service-detail">
+            <article class="service-detail" id="residential">
               <img
-                src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=900&q=70"
-                alt="Bright, freshly cleaned living room in a home"
+                src="/images/residential.webp"
+                alt="Bright, tidy living room in a home"
                 width="900"
-                height="675"
+                height="600"
                 loading="lazy"
               />
               <div class="service-detail-body">
@@ -135,15 +152,15 @@
 
             <article class="service-detail">
               <img
-                src="https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=900&q=70"
-                alt="Clean, bright modern office workspace"
+                src="/images/commercial.webp"
+                alt="Clean, modern office corridor and shared kitchen"
                 width="900"
-                height="675"
+                height="600"
                 loading="lazy"
               />
               <div class="service-detail-body">
                 <h3>Commercial Cleaning</h3>
-                <p>Professional cleaning for offices, shops, workspaces, and shared business environments that need dependable upkeep.</p>
+                <p>Professional cleaning for offices, shops, workspaces, and shared business environments that need dependable upkeep. <a class="text-link" href="/commercial#services">See all commercial services</a></p>
                 <a class="service-link" href="/?service=Commercial%20Cleaning#contact">
                   Request this service <span class="arrow" aria-hidden="true">→</span>
                 </a>
@@ -152,10 +169,10 @@
 
             <article class="service-detail">
               <img
-                src="https://images.unsplash.com/photo-1584820927498-cfe5211fd8bf?auto=format&fit=crop&w=900&q=70"
-                alt="Spray bottle and cloth being used for a detailed deep clean"
+                src="/images/deep-cleaning.webp"
+                alt="Gloved hand spraying cleaner onto a surface during a deep clean"
                 width="900"
-                height="675"
+                height="600"
                 loading="lazy"
               />
               <div class="service-detail-body">
@@ -169,10 +186,10 @@
 
             <article class="service-detail">
               <img
-                src="https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=70"
-                alt="Empty, bright apartment ready for move in"
+                src="/images/move-in-out.webp"
+                alt="Clean, cleared kitchen in a home ready for its next occupants"
                 width="900"
-                height="675"
+                height="600"
                 loading="lazy"
               />
               <div class="service-detail-body">
@@ -186,10 +203,10 @@
 
             <article class="service-detail">
               <img
-                src="https://images.unsplash.com/photo-1563453392212-326f5e854473?auto=format&fit=crop&w=900&q=70"
-                alt="Professional cleaning supplies neatly arranged"
+                src="/images/recurring.webp"
+                alt="Spray cleaner and paper towels ready for a routine clean"
                 width="900"
-                height="675"
+                height="600"
                 loading="lazy"
               />
               <div class="service-detail-body">
@@ -201,8 +218,8 @@
               </div>
             </article>
 
-            <article class="service-detail">
-              <div class="service-detail-body" style="grid-column: 1 / -1;">
+            <article class="service-detail text-only">
+              <div class="service-detail-body">
                 <h3>Not sure which service fits?</h3>
                 <p>Every quote considers your property size, service type, frequency, and any special requests you want included. Tell us about your space and we will recommend the right plan.</p>
                 <a class="service-link" href="/#contact">
@@ -242,7 +259,8 @@
               <li><a href="/areas">Areas We Serve</a></li>
               <li><a href="/about">About</a></li>
               <li><a href="/#faq">FAQ</a></li>
-              <li><a href="/#contact">Get a Free Quote</a></li>
+              <li><a href="/#contact">Contact Us</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
             </ul>
           </nav>
 
@@ -260,8 +278,8 @@
           <div class="footer-col">
             <h3>Contact</h3>
             <ul class="footer-contact">
-              <li><a href="mailto:mishariiigh@hotmail.com">mishariiigh@hotmail.com</a></li>
-              <li><a href="tel:+16475550148">(647) 555-0148</a></li>
+              <li><a href="mailto:info@purecleaningco.ca">info@purecleaningco.ca</a></li>
+              <li><a href="tel:+13432977979">(343) 297-7979</a></li>
               <li>Mon–Sat • 8am–6pm</li>
             </ul>
           </div>

@@ -1,6 +1,7 @@
 const submissionStore = require('../models/submissionStore');
 const { createWebsiteLead } = require('./crmController');
 const { sendQuoteNotification } = require('../utils/mailer');
+const { readQuoteDetails, describeQuote } = require('../utils/quoteDetails');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALID_SERVICES = [
@@ -51,19 +52,71 @@ function sendMutationError(res, err, fallbackMessage) {
   return res.status(500).json({ ok: false, error: fallbackMessage });
 }
 
+// Maximum lengths for public form fields, measured after trimming.
+const FIELD_LIMITS = {
+  name: 160,
+  email: 254,
+  phone: 40,
+  service: 100,
+  message: 2000,
+  customerType: 20,
+  companyName: 160,
+  propertyType: 40,
+  facilityType: 40,
+  bedrooms: 10,
+  bathrooms: 10,
+  postalCode: 10,
+  squareFootage: 12,
+  frequency: 20,
+};
+
+// Reads a public field without assuming its type. Missing and null values are
+// treated as empty; any other non-string value is a validation error.
+function readText(errors, body, key, label) {
+  const raw = body[key];
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') {
+    errors[key] = `${label} must be text.`;
+    return '';
+  }
+  const value = raw.trim();
+  if (value.length > FIELD_LIMITS[key]) {
+    errors[key] = `${label} is too long (max ${FIELD_LIMITS[key]} characters).`;
+  }
+  return value;
+}
+
 function validate(body) {
   const errors = {};
-  const name = (body.name || '').trim();
-  const email = (body.email || '').trim();
-  const phone = (body.phone || '').trim();
-  const service = (body.service || '').trim();
-  const message = (body.message || '').trim();
+  const name = readText(errors, body, 'name', 'Name');
+  const email = readText(errors, body, 'email', 'Email');
+  const phone = readText(errors, body, 'phone', 'Phone number');
+  const service = readText(errors, body, 'service', 'Service');
+  const message = readText(errors, body, 'message', 'Message');
 
-  if (!name || name.length < 2) errors.name = 'Name is required.';
-  if (!email || !EMAIL_RE.test(email)) errors.email = 'A valid email is required.';
-  if (phone && phone.replace(/\D/g, '').length < 7) errors.phone = 'Phone number looks incomplete.';
-  if (service && !VALID_SERVICES.includes(service)) errors.service = 'Unrecognized service selected.';
-  if (message.length > 2000) errors.message = 'Message is too long (max 2000 characters).';
+  // Type and length errors take precedence, so format checks only ever run on
+  // bounded strings.
+  if (!errors.name && name.length < 2) errors.name = 'Name is required.';
+  if (!errors.email && !EMAIL_RE.test(email)) errors.email = 'A valid email is required.';
+  if (!errors.phone && phone && phone.replace(/\D/g, '').length < 7) errors.phone = 'Phone number looks incomplete.';
+  if (!errors.service && service && !VALID_SERVICES.includes(service)) errors.service = 'Unrecognized service selected.';
+
+  const details = readQuoteDetails(errors, body, readText, message);
+  if (details) {
+    const defaultService = details.customerType === 'commercial' ? 'Commercial Cleaning' : 'Residential Cleaning';
+    return {
+      errors,
+      valid: Object.keys(errors).length === 0,
+      data: {
+        name,
+        email,
+        phone,
+        service: service || defaultService,
+        message: describeQuote(details, message),
+        ...details,
+      },
+    };
+  }
 
   return {
     errors,
@@ -73,6 +126,16 @@ function validate(body) {
 }
 
 async function submitQuoteRequest(req, res) {
+  // Honeypot: people never see this field, so a value means an automated form
+  // filler. The reply is an error rather than a fake success so that a person
+  // hit by browser autofill still learns their request was not sent.
+  if (req.body?.contact_ref) {
+    return res.status(400).json({
+      ok: false,
+      error: 'We could not accept this request. Please email info@purecleaningco.ca instead.',
+    });
+  }
+
   const { valid, errors, data } = validate(req.body || {});
 
   if (!valid) {

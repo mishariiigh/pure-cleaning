@@ -26,9 +26,101 @@ if (navToggle && mainNav) {
   });
 }
 
+// Services menu: close it after a choice, an outside click, or Escape
+const navMenu = document.querySelector('.nav-menu');
+
+if (navMenu) {
+  document.addEventListener('click', (event) => {
+    if (!navMenu.contains(event.target) || event.target.closest('.nav-menu a')) navMenu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navMenu.open) {
+      navMenu.open = false;
+      navMenu.querySelector('summary').focus();
+    }
+  });
+}
+
+// Show only the fields for the chosen customer type. Hidden fields are also
+// disabled, which keeps them out of validation and the submitted data.
+function applyCustomerType(type) {
+  form.elements.customerType.value = type;
+  form.querySelectorAll('[data-for]').forEach((group) => {
+    const active = group.dataset.for === type;
+    group.hidden = !active;
+    group.querySelectorAll('input, select').forEach((field) => { field.disabled = !active; });
+  });
+}
+
+function setFieldError(field, message) {
+  const errorId = `${field.id}-error`;
+  let note = document.getElementById(errorId);
+  if (!message) {
+    if (note) note.remove();
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+    return;
+  }
+  if (!note) {
+    note = document.createElement('span');
+    note.id = errorId;
+    note.className = 'field-error';
+    field.after(note);
+  }
+  note.textContent = message;
+  field.setAttribute('aria-invalid', 'true');
+  field.setAttribute('aria-describedby', errorId);
+}
+
+function clearFieldErrors() {
+  form.querySelectorAll('[aria-invalid]').forEach((field) => setFieldError(field, ''));
+}
+
+// Marks each named field and returns true if at least one could be shown.
+function showFieldErrors(errors) {
+  let first = null;
+  Array.from(form.elements).forEach((field) => {
+    if (!field.id || field.disabled || !errors[field.name]) return;
+    setFieldError(field, errors[field.name]);
+    first = first || field;
+  });
+  if (first) first.focus();
+  return Boolean(first);
+}
+
+function findFieldErrors() {
+  const errors = {};
+  Array.from(form.elements).forEach((field) => {
+    if (!field.id || field.disabled || !field.willValidate) return;
+    if (field.required && !field.value.trim()) errors[field.name] = 'This field is required.';
+    else if (field.type === 'email' && !field.validity.valid) errors[field.name] = 'Enter a valid email address.';
+  });
+  return errors;
+}
+
+if (form) {
+  form.addEventListener('change', (event) => {
+    if (event.target.name === 'customerType') {
+      clearFieldErrors();
+      setStatus('', '');
+      applyCustomerType(event.target.value);
+    }
+  });
+  form.addEventListener('input', (event) => {
+    if (event.target.hasAttribute('aria-invalid')) setFieldError(event.target, '');
+  });
+}
+
 // Pre-select a service when arriving from a service card (/?service=...#contact)
 if (form) {
-  const serviceParam = new URLSearchParams(window.location.search).get('service');
+  const params = new URLSearchParams(window.location.search);
+  const serviceParam = params.get('service');
+  const facilityParam = params.get('facility');
+  const facilitySelect = form.elements.facilityType;
+  applyCustomerType(facilityParam || serviceParam === 'Commercial Cleaning' ? 'commercial' : 'residential');
+  if (facilityParam && Array.from(facilitySelect.options).some((option) => option.value === facilityParam)) {
+    facilitySelect.value = facilityParam;
+  }
   const serviceSelect = form.querySelector('select[name="service"]');
 
   if (serviceParam && serviceSelect) {
@@ -50,6 +142,12 @@ function setStatus(message, type) {
 if (form) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+
+    clearFieldErrors();
+    if (showFieldErrors(findFieldErrors())) {
+      setStatus('Please fix the highlighted fields.', 'error');
+      return;
+    }
 
     const formData = new FormData(form);
     const payload = Object.fromEntries(formData.entries());
@@ -73,7 +171,10 @@ if (form) {
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const message = result?.errors
+        const marked = result?.errors && showFieldErrors(result.errors);
+        const message = marked
+          ? 'Please fix the highlighted fields.'
+          : result?.errors
           ? Object.values(result.errors).join(' ')
           : result?.error || 'Please check your form and try again.';
         setStatus(message, 'error');
@@ -81,7 +182,9 @@ if (form) {
       }
 
       setStatus('Thank you! Your quote request has been submitted successfully.', 'success');
+      const customerType = form.elements.customerType.value;
       form.reset();
+      applyCustomerType(customerType);
     } catch (error) {
       console.error('Submission failed:', error);
       setStatus('Something went wrong while submitting your request. Please try again later.', 'error');

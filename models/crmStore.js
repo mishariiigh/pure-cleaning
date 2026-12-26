@@ -69,6 +69,13 @@ const COLLECTIONS = {
     defaultStatus: 'pending',
     immutable: ['eventId'],
   },
+  // Written only by recordEraser: what was deleted and when, never who.
+  deletions: {
+    key: 'cleaning-company:deletions',
+    statuses: [],
+    defaultStatus: '',
+    immutable: [],
+  },
 };
 
 const LUA_UPDATE_BY_ID = `
@@ -1911,6 +1918,7 @@ function emptyLocalDb() {
     contracts: [],
     assignments: [],
     notifications: [],
+    deletions: [],
   };
 }
 
@@ -2951,4 +2959,8 @@ module.exports = {
   completeAssignment,
   rejectAssignment,
   redeemInvite,
+  parseLuaResult,
+  readLocalDbSync,
+  runUpstashCommand,
+  writeLocalDbSync,
 };

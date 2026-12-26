@@ -356,4 +356,14 @@ async function update(id, updater) {
   return updateLocal(id, updater);
 }
 
-module.exports = { readAll, save, update, normalizeSubmission, QUOTE_STATUSES, isValidStatus };
+module.exports = {
+  readAll,
+  save,
+  update,
+  normalizeSubmission,
+  QUOTE_STATUSES,
+  isValidStatus,
+  UPSTASH_KEY,
+  readAllLocalSync,
+  writeAllLocalSync,
+};

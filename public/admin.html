@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pure Cleaning Admin CRM</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -888,7 +889,7 @@
           ${related('Quotes', data.quotes || [], 'quote')}
           ${related('Jobs', data.jobs || [], 'job')}
           ${related('Leads', data.leads || [], 'lead')}
-        `, [{ action: 'edit', label: 'Edit customer' }, { action: 'record-payment', label: 'Record payment' }]);
+        `, [{ action: 'edit', label: 'Edit customer' }, { action: 'record-payment', label: 'Record payment' }, { action: 'delete-forever', label: 'Delete permanently', className: 'danger' }]);
       }
 
       async function openLeadDetails(id) {
@@ -906,6 +907,7 @@
           if (lead.status !== 'qualified') actions.push({ action: 'status-qualified', label: 'Mark qualified' });
           if (lead.status !== 'lost') actions.push({ action: 'status-lost', label: 'Mark lost', className: 'danger' });
         }
+        actions.push({ action: 'delete-forever', label: 'Delete permanently', className: 'danger' });
         setDetails(leadContactName(lead), lead.status, `
           ${detailsList([['Source', escapeHtml(sourceLabel(lead.source))], ['Status', escapeHtml(statusLabel(lead.status))], ['Customer', escapeHtml(customerName(lead.customerId))], ['Phone', escapeHtml(lead.phone)], ['Email', escapeHtml(lead.email)], ['Requested service', escapeHtml(lead.requestedService)], ['Service address', escapeHtml(lead.serviceAddress)], ['Estimated value', lead.estimatedValue == null ? '—' : money(lead.estimatedValue)], ['Message', escapeHtml(lead.message)], ['Internal notes', escapeHtml(lead.notes)], ['Created', escapeHtml(formatDateTime(lead.createdAt || lead.receivedAt))]])}
           ${isLegacy ? '<p class="muted">This is a website enquiry that has not been converted into a CRM lead yet.</p>' : ''}
@@ -1567,7 +1569,9 @@
       }
 
       function csvEscape(value) {
-        const text = String(value == null ? '' : value);
+        let text = String(value == null ? '' : value);
+        // Leads come from a public form: stop spreadsheets running them as formulas.
+        if (/^[=@\t\r]|^[+-](?![\d\s().-]+$)/.test(text)) text = `'${text}`;
         return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
       }
       function exportLeadsCsv() {
@@ -1832,9 +1836,36 @@
         }
       });
 
+      const DELETE_LABELS = { submissions: 'website request', customers: 'customer', leads: 'lead', quotes: 'quote', jobs: 'cancelled job', payments: 'payment', contracts: 'contract', assignments: 'job assignment' };
+      async function openDeleteForm(type, id) {
+        const url = `/api/crm/${type}s/${encodeURIComponent(id)}`;
+        const name = $('details-title').textContent;
+        const preview = await fetchJson(`${url}/delete-preview`);
+        closeModal('details-modal');
+        if (!preview.canDelete) {
+          showMessage(`${name} cannot be deleted. ${preview.blockers.map((b) => b.message).join(' ')}`, 'warning');
+          window.scrollTo({ top: 0 });
+          return;
+        }
+        const items = Object.entries(preview.counts).map(([key, n]) => `<li>${n} ${escapeHtml(DELETE_LABELS[key] || key)}${n === 1 ? '' : 's'}</li>`).join('');
+        openEntityForm({
+          title: 'Delete permanently',
+          submitLabel: 'Delete permanently',
+          bodyHtml: `<div class="field full"><p><strong>${escapeHtml(name)}</strong> and everything listed here will be erased. This cannot be undone.</p><ul>${items}</ul><p class="muted">Emails are not deleted. Search for this person in Zoho Mail and delete those messages there, including from Trash.</p></div>`
+            + fieldHtml('confirmDelete', 'Type DELETE to confirm', { required: true, full: true }),
+          onSubmit: async () => {
+            await fetchJson(`${url}/permanent-delete`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ confirm: getField('confirmDelete') }) });
+            await loadAll({ silent: true });
+            return { message: 'Deleted permanently. Remember to delete any related emails in Zoho Mail.' };
+          },
+        });
+        document.getElementById('field-confirmDelete').autocomplete = 'off';
+      }
+
       async function handleDetailAction(action) {
         if (!detailContext) return;
         const { type, id } = detailContext;
+        if (action === 'delete-forever') { await openDeleteForm(type, id); return; }
         if (action === 'edit') {
           closeModal('details-modal');
           if (type === 'customer') openCustomerForm({ customer: customerById(id) });

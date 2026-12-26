@@ -14,8 +14,10 @@ const {
   isValidAdminSession,
   safeEqual,
 } = require('./utils/adminSession');
+const { securityHeaders } = require('./utils/securityHeaders');
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 4000;
 
 // Trust exactly one proxy hop (the platform edge) only when running on that
@@ -45,6 +47,8 @@ const adminLoginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+app.use(securityHeaders);
 
 app.use(
   cors({
@@ -130,6 +134,10 @@ app.get('/commercial', (req, res) => {
 
 app.get('/areas', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'areas.html'));
+});
+
+app.get('/privacy', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'privacy.html'));
 });
 
 app.get('/employee', (req, res) => {

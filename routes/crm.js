@@ -1,6 +1,7 @@
 const express = require('express');
 const { getAdminConfig, isValidAdminSession } = require('../utils/adminSession');
 const crm = require('../controllers/crmController');
+const erasure = require('../controllers/erasureController');
 
 const router = express.Router();
 
@@ -77,5 +78,12 @@ router.get('/contracts/:id/jobs', requireAdmin, crm.getContract);
 router.post('/jobs/:id/assign', requireAdmin, crm.assignEmployees);
 router.get('/jobs/:id/assignments', requireAdmin, crm.listJobAssignments);
 router.post('/assignments/:id/cancel', requireAdmin, crm.cancelAssignment);
+
+// --- Permanent deletion (admin only; separate from hiding or marking lost) ---
+for (const type of ['customers', 'leads']) {
+  router.get(`/${type}/:id/delete-preview`, requireAdmin, erasure.previewDelete(type));
+  router.post(`/${type}/:id/permanent-delete`, requireAdmin, erasure.permanentlyDelete(type));
+}
+router.get('/deletions', requireAdmin, erasure.listDeletions);
 
 module.exports = router;

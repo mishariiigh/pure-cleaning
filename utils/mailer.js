@@ -14,7 +14,7 @@ function getTransporter() {
   const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS } = process.env;
 
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || isPlaceholderConfig(SMTP_HOST) || isPlaceholderConfig(SMTP_USER) || isPlaceholderConfig(SMTP_PASS)) {
-    console.warn('[mailer] SMTP env vars are not configured — emails will be logged instead of sent.');
+    console.warn('[mailer] SMTP env vars are not configured — quote requests are saved, but no email is sent.');
     return null;
   }
 
@@ -23,11 +23,18 @@ function getTransporter() {
     port: Number(SMTP_PORT) || 587,
     secure: SMTP_SECURE === 'true',
     auth: { user: SMTP_USER, pass: SMTP_PASS },
+    // The visitor waits for this. The request is already saved, so give up
+    // quickly instead of using nodemailer's two-minute default.
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 
   return transporter;
 }
 
+// Never log the submission itself: hosting logs are not a place for customer
+// details, and every request is already stored before this runs.
 async function sendQuoteNotification(submission) {
   const t = getTransporter();
   const subject = `New quote request from ${submission.name}`;
@@ -44,14 +51,13 @@ async function sendQuoteNotification(submission) {
   ].join('\n');
 
   if (!t) {
-    console.log('[mailer] (dry run) would send email to mishariiigh@hotmail.com:\n' + body);
     return { sent: false, reason: 'SMTP not configured' };
   }
 
   try {
     await t.sendMail({
-      from: process.env.FROM_EMAIL || process.env.SMTP_USER || 'mishariiigh@hotmail.com',
-      to: process.env.NOTIFY_EMAIL || 'mishariiigh@hotmail.com',
+      from: process.env.FROM_EMAIL || process.env.SMTP_USER || 'info@purecleaningco.ca',
+      to: process.env.NOTIFY_EMAIL || 'info@purecleaningco.ca',
       replyTo: submission.email,
       subject,
       text: body,
@@ -60,7 +66,6 @@ async function sendQuoteNotification(submission) {
     return { sent: true };
   } catch (error) {
     console.error('[mailer] SMTP send failed:', error.message || error);
-    console.log('[mailer] (dry run fallback) would send email to mishariiigh@hotmail.com:\n' + body);
     return { sent: false, reason: 'SMTP send failed' };
   }
 }

@@ -9,7 +9,7 @@
     />
     <meta name="theme-color" content="#123B5D" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Commercial Contracts | Pure Cleaning" />
+    <meta property="og:title" content="Commercial Cleaning Contracts in Ottawa | Pure Cleaning" />
     <meta
       property="og:description"
       content="Commercial cleaning contracts and janitorial services for businesses, property managers, nonprofits, and institutions. Request a commercial proposal."
@@ -17,10 +17,15 @@
     <link rel="canonical" href="https://purecleaningco.ca/commercial" />
     <meta property="og:url" content="https://purecleaningco.ca/commercial" />
     <meta property="og:site_name" content="Pure Cleaning" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Commercial Contracts | Pure Cleaning" />
+    <meta property="og:image" content="https://purecleaningco.ca/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pure Cleaning: reliable cleaning for homes and businesses" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://purecleaningco.ca/og-image.jpg" />
+    <meta name="twitter:title" content="Commercial Cleaning Contracts in Ottawa | Pure Cleaning" />
     <meta name="twitter:description" content="Commercial cleaning contracts and janitorial services for businesses, property managers, nonprofits, and institutions. Request a commercial proposal." />
-    <title>Commercial Contracts | Pure Cleaning</title>
+    <title>Commercial Cleaning Contracts in Ottawa | Pure Cleaning</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -92,10 +97,19 @@
 
         <nav class="main-nav" id="main-nav" aria-label="Main navigation">
           <a href="/">Home</a>
-          <a href="/services">Services</a>
+          <details class="nav-menu">
+            <summary>Services</summary>
+            <div class="nav-menu-list">
+              <a href="/services">All services</a>
+              <a href="/services#residential">Residential Cleaning</a>
+              <a href="/commercial#services">Commercial Cleaning</a>
+              <a href="/commercial#industries">Industries We Serve</a>
+            </div>
+          </details>
           <a href="/commercial" aria-current="page">Commercial Contracts</a>
           <a href="/areas">Areas We Serve</a>
           <a href="/about">About</a>
+          <a href="/#contact">Contact</a>
           <a href="/#contact" class="nav-cta">Get a Free Quote</a>
         </nav>
       </div>
@@ -118,10 +132,10 @@
         </div>
       </section>
 
-      <section class="section" style="padding-top: 1rem;">
+      <section class="section" id="services" style="padding-top: 1rem;">
         <div class="container">
           <div class="section-heading center">
-            <p class="eyebrow">What we clean</p>
+            <p class="eyebrow" id="industries">Industries we serve</p>
             <h2>Commercial cleaning services.</h2>
             <p class="lead">
               From everyday office upkeep to specialized post-construction and facility cleaning,
@@ -131,48 +145,72 @@
 
           <div class="service-detail-grid">
             <article class="service-detail">
+              <img src="/images/office.webp" alt="Open-plan office with clean floors and desks" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Office &amp; janitorial services</h3>
                 <p>Routine and recurring cleaning for offices, suites, and workspace environments, including daily, weekly, or custom schedules.</p>
+                <a class="service-link" href="/?facility=Office#contact">
+                  Request an office proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
             <article class="service-detail">
+              <img src="/images/property.webp" alt="Exterior of a multi-unit apartment building" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Property management</h3>
-                <p>Recurring cleaning for leased spaces, common areas, and multi-unit properties coordinated with your property operations.</p>
+                <p>Cleaning for unit turnovers, common areas, leased spaces, and multi-unit properties, coordinated with your property operations.</p>
+                <a class="service-link" href="/?facility=Apartment%20Building#contact">
+                  Request a property proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
             <article class="service-detail">
+              <img src="/images/warehouse.webp" alt="Clear, clean aisle between tall warehouse racks" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Warehouse &amp; facility cleaning</h3>
                 <p>Facility and warehouse cleaning adapted to your layout, operational hours, and health-and-safety considerations.</p>
+                <a class="service-link" href="/?facility=Warehouse#contact">
+                  Request a facility proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
             <article class="service-detail">
+              <img src="/images/post-construction.webp" alt="Finished interior corridor with glass partitions" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Post-construction cleaning</h3>
                 <p>Detailed cleaning after construction or renovation to help prepare a space for occupancy and ongoing use.</p>
+                <a class="service-link" href="/?facility=Other#contact">
+                  Request a post-construction proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
             <article class="service-detail">
+              <img src="/images/institutional.webp" alt="Clean, empty classroom with rows of desks" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Government &amp; institutional cleaning</h3>
                 <p>Cleaning support for institutional and government-facing environments, coordinated around operational requirements.</p>
+                <a class="service-link" href="/?facility=Government%20Building#contact">
+                  Request an institutional proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
             <article class="service-detail">
+              <img src="/images/nonprofit.webp" alt="Bright shared meeting space with a large table" width="900" height="600" loading="lazy" />
               <div class="service-detail-body">
                 <h3>Nonprofit organizations</h3>
                 <p>Support for nonprofit offices and program spaces with recurring or project-based cleaning needs.</p>
+                <a class="service-link" href="/?facility=Non-Profit%20Organization#contact">
+                  Request a nonprofit proposal <span class="arrow" aria-hidden="true">→</span>
+                </a>
               </div>
             </article>
-            <article class="service-detail">
+            <article class="service-detail text-only">
               <div class="service-detail-body">
                 <h3>Supportive housing</h3>
                 <p>Cleaning for supportive housing and resident-facing spaces, coordinated with care for privacy and schedule.</p>
               </div>
             </article>
-            <article class="service-detail">
+            <article class="service-detail text-only">
               <div class="service-detail-body">
                 <h3>Subcontracting opportunities</h3>
                 <p>We discuss subcontracting and supplemental cleaning support with partners and property teams as requirements arise.</p>
@@ -328,7 +366,8 @@
               <li><a href="/areas">Areas We Serve</a></li>
               <li><a href="/about">About</a></li>
               <li><a href="/#faq">FAQ</a></li>
-              <li><a href="/#contact">Get a Free Quote</a></li>
+              <li><a href="/#contact">Contact Us</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
             </ul>
           </nav>
 
@@ -346,8 +385,8 @@
           <div class="footer-col">
             <h3>Contact</h3>
             <ul class="footer-contact">
-              <li><a href="mailto:mishariiigh@hotmail.com">mishariiigh@hotmail.com</a></li>
-              <li><a href="tel:+16475550148">(647) 555-0148</a></li>
+              <li><a href="mailto:info@purecleaningco.ca">info@purecleaningco.ca</a></li>
+              <li><a href="tel:+13432977979">(343) 297-7979</a></li>
               <li>Mon–Sat • 8am–6pm</li>
             </ul>
           </div>

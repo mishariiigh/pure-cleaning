@@ -51,7 +51,7 @@ Pure Cleaning offers residential cleaning, commercial cleaning, deep cleaning, m
 1. Import this repository into Vercel. The included `vercel.json` routes the site and API through the Express function and includes the `public` assets.
 2. Create an Upstash Redis database and add its REST URL and token as Vercel environment variables.
 3. Add `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, and `APP_URL` in Vercel project settings. Generate a unique secret rather than reusing the admin password.
-4. Add the SMTP variables if quote requests should send email notifications. Without SMTP, quote requests still save and the mailer logs a dry-run message.
+4. Add the SMTP variables if quote requests should send email notifications. Without SMTP, quote requests still save but no email is sent. Customer details are never written to the logs.
 5. Redeploy after setting environment variables, then visit `/admin` and sign in with `ADMIN_PASSWORD`.
 
 ## Data storage

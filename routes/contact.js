@@ -8,6 +8,7 @@ const {
   softDeleteQuote,
   restoreQuote,
 } = require('../controllers/contactController');
+const { permanentlyDelete, previewDelete } = require('../controllers/erasureController');
 const { getAdminConfig, isValidAdminSession } = require('../utils/adminSession');
 
 const router = express.Router();
@@ -46,5 +47,9 @@ router.patch('/:id/status', requireAdmin, updateQuoteStatus);
 router.patch('/:id/notes', requireAdmin, updateQuoteNotes);
 router.delete('/:id', requireAdmin, softDeleteQuote);
 router.post('/:id/restore', requireAdmin, restoreQuote);
+
+// Irreversible, unlike DELETE above, which only hides the request.
+router.get('/:id/delete-preview', requireAdmin, previewDelete('submissions'));
+router.post('/:id/permanent-delete', requireAdmin, permanentlyDelete('submissions'));
 
 module.exports = router;
