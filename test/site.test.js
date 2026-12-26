@@ -73,9 +73,10 @@ test('site: internal links, anchors and images all resolve', () => {
 
 test('site: FAQ structured data matches the visible questions', () => {
   const page = html['/'];
-  const visible = [...page.matchAll(/<div class="faq-item">\s*<h3>(.*?)<\/h3>\s*<p>(.*?)<\/p>/g)].map(([, q, a]) => [decode(q), decode(a)]);
+  const visible = [...page.matchAll(/<details class="faq-item">\s*<summary><h3>(.*?)<\/h3><\/summary>\s*<p>(.*?)<\/p>/g)].map(([, q, a]) => [decode(q), decode(a)]);
   const blocks = [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
   const faq = blocks.find((block) => block['@type'] === 'FAQPage').mainEntity.map((item) => [item.name, item.acceptedAnswer.text]);
+  assert.equal(visible.length, 4);
   assert.deepEqual(faq, visible);
 });
 
@@ -95,11 +96,14 @@ test('site: the company phone number is the same everywhere', () => {
   assert.ok(html['/'].includes('"telephone": "+13432977979"'));
 });
 
-test('site: the homepage has only its five sections, in order', () => {
+test('site: the homepage has only its four sections, in order', () => {
   const main = html['/'].match(/<main[\s\S]*<\/main>/)[0];
   const sections = [...main.matchAll(/<section\b([^>]*)>/g)].map(([, attrs]) => (attrs.match(/id="([^"]+)"/) || attrs.match(/class="([^"]+)"/))[1]);
-  assert.deepEqual(sections, ['hero', 'services', 'areas', 'faq', 'contact']);
-  assert.equal(main.match(/class="faq-item"/g).length, 4);
+  assert.deepEqual(sections, ['hero', 'services', 'areas', 'contact']);
+  // Inside the contact section: cards, then the form, then the questions
+  const contact = main.slice(main.indexOf('id="contact"'));
+  const order = ['class="contact-points"', 'id="contact-form"', 'id="faq"'].map((part) => contact.indexOf(part));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), 'cards, form, questions');
   for (const route of ['/', '/about', '/privacy']) assert.doesNotMatch(html[route], /\u2014/, route);
 });
 
