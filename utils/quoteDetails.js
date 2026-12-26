@@ -13,11 +13,32 @@ const FACILITY_TYPES = [
 ];
 const BEDROOMS = ['Studio', '1', '2', '3', '4', '5+'];
 const BATHROOMS = ['1', '2', '3', '4+'];
+// Commercial tasks a business can ask for. The website may only offer these, and
+// each one must be a service the company has confirmed it provides.
+const REQUIRED_SERVICES = [
+  'Washroom cleaning and sanitation',
+  'Floor cleaning',
+  'Indoor bin emptying',
+  'High-touch surface cleaning',
+  'Vacant-unit turnover cleaning',
+  'Office and workstation cleaning',
+];
 const POSTAL_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
 
 // Leaves room for the generated summary: the CRM rejects edits to a lead whose
 // message is longer than 2000 characters.
 const DETAILS_MAX_LENGTH = 1500;
+
+// Optional list of commercial services. Returned without duplicates, in list order.
+function readRequiredServices(errors, body) {
+  const raw = body.requiredServices;
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) || !raw.every((value) => REQUIRED_SERVICES.includes(value))) {
+    errors.requiredServices = 'Choose required services from the list.';
+    return [];
+  }
+  return REQUIRED_SERVICES.filter((value) => raw.includes(value));
+}
 
 function readQuoteDetails(errors, body, readText, message) {
   const customerType = readText(errors, body, 'customerType', 'Customer type');
@@ -41,6 +62,9 @@ function readQuoteDetails(errors, body, readText, message) {
       errors.companyName = 'Company or organization name is required.';
     }
     details.facilityType = choice('facilityType', 'Facility type', FACILITY_TYPES);
+    // Left out when empty: Redis scripts rewrite records and turn [] into {}.
+    const requiredServices = readRequiredServices(errors, body);
+    if (requiredServices.length) details.requiredServices = requiredServices;
   } else {
     details.propertyType = choice('propertyType', 'Property type', PROPERTY_TYPES);
     details.bedrooms = choice('bedrooms', 'Number of bedrooms', BEDROOMS);
@@ -81,7 +105,8 @@ function describeQuote(details, message) {
   parts.push(`Postal code: ${details.postalCode}`);
   if (details.squareFootage) parts.push(`Approx. size: ${details.squareFootage} sq ft`);
   parts.push(`Frequency: ${details.frequency}`);
+  if (details.requiredServices) parts.push(`Required services: ${details.requiredServices.join(', ')}`);
   return parts.join(' · ') + (message ? `\n\nDetails: ${message}` : '');
 }
 
-module.exports = { readQuoteDetails, describeQuote, FACILITY_TYPES };
+module.exports = { readQuoteDetails, describeQuote, FACILITY_TYPES, REQUIRED_SERVICES };

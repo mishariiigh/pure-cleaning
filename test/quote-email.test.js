@@ -107,11 +107,12 @@ const HOME = {
 const BUSINESS = {
   customerType: 'commercial', name: 'Office Omar', email: 'omar@customer.test', companyName: 'Sample Org',
   facilityType: 'Office', postalCode: 'M5V 3L9', squareFootage: '4500', frequency: 'Monthly',
+  requiredServices: ['Floor cleaning', 'Indoor bin emptying'],
 };
 
 for (const [label, form, expected] of [
   ['residential', HOME, ['Home Hana', 'hana@customer.test', '613 111 2222', 'Deep Cleaning', 'Bedrooms: 3', 'K1A 0B1', 'Two cats.']],
-  ['commercial', BUSINESS, ['Office Omar', 'Commercial Cleaning', 'Company: Sample Org', 'Facility: Office', '4500 sq ft', 'Monthly']],
+  ['commercial', BUSINESS, ['Office Omar', 'Commercial Cleaning', 'Company: Sample Org', 'Facility: Office', '4500 sq ft', 'Monthly', 'Required services: Floor cleaning, Indoor bin emptying']],
 ]) {
   test(`quote email: a ${label} request reaches the CRM and the company inbox`, async () => {
     received.length = 0;

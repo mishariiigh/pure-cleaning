@@ -2,6 +2,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { SECURITY_HEADERS } = require('../utils/securityHeaders');
 const vercelConfig = require('../vercel.json');
 const app = require('../server');
@@ -132,4 +133,49 @@ test('site: www redirects permanently to the bare domain', () => {
   }]);
   const source = new RegExp(`^${vercelConfig.redirects[0].source}$`);
   for (const route of ['/', '/areas', '/deep/page']) assert.match(route, source);
+});
+
+test('site: the services page covers home cleaning only and keeps its links', () => {
+  const page = html['/services'];
+  const main = page.match(/<main[\s\S]*<\/main>/)[0];
+  assert.deepEqual([...main.matchAll(/<article class="service-detail"[\s\S]*?<h3>(.*?)<\/h3>/g)].map(([, name]) => name),
+    ['Standard Home Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning']);
+  assert.match(main, /<article class="service-detail" id="residential">/);
+  for (const service of ['Residential%20Cleaning', 'Deep%20Cleaning', 'Move%20In%20%2F%20Move%20Out', 'Recurring%20Plan']) {
+    assert.ok(main.includes(`href="/?service=${service}#contact"`), service);
+  }
+  assert.doesNotMatch(main, /commercial|business|office|oven|fridge|window|wall/i);
+  // The shared social image has its own alt text; everything else is about homes.
+  const head = page.match(/<head>[\s\S]*<\/head>/)[0].replace(/<meta property="og:image:alt"[^>]*>/, '');
+  assert.doesNotMatch(head, /commercial|\bbusiness/i); // not schema.org's LocalBusiness type
+});
+
+test('site: the commercial page shows the four contract steps and no unconfirmed claims', () => {
+  const page = html['/commercial'];
+  assert.deepEqual([...page.matchAll(/<div class="timeline-step">[\s\S]*?<h3>(.*?)<\/h3>/g)].map(([, name]) => decode(name)),
+    ['On-Site Assessment', 'Customized Cleaning Proposal', 'Contract & Schedule Agreement', 'Service Delivery']);
+  assert.ok(page.includes('The process may vary depending on contract requirements.'));
+  assert.ok(page.includes('Contract-specific qualifications and supporting documentation are available upon request, where applicable.'));
+  assert.doesNotMatch(page, /note on qualifications|quality inspection|carpet|stripping|waxing|hauling/i);
+});
+
+test('site: the admin leads export has a Required Services column', async () => {
+  const admin = fs.readFileSync(path.join(PUBLIC, 'admin.html'), 'utf8');
+  const source = ['csvEscape', 'exportLeadsCsv'].map((name) => admin.match(new RegExp(`      function ${name}\\([\\s\\S]*?\\n      }\\n`))[0]).join('');
+  let blob;
+  const context = vm.createContext({
+    state: { filteredLeads: [
+      { contactName: 'Omar', requiredServices: ['Floor cleaning', 'Indoor bin emptying'], createdAt: '2026-12-26' },
+      { contactName: 'Hana', createdAt: '2026-12-25' },
+    ] },
+    sourceLabel: String, statusLabel: String, leadContactName: (lead) => lead.contactName, showMessage() {},
+    Blob: class { constructor(parts) { blob = parts.join(''); } },
+    URL: { createObjectURL: () => '', revokeObjectURL() {} },
+    document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
+  });
+  vm.runInContext(`${source}exportLeadsCsv();`, context);
+  const [header, omar, hana] = blob.split('\r\n');
+  assert.ok(header.endsWith(',Created,Required Services'));
+  assert.ok(omar.endsWith(',2026-12-26,Floor cleaning; Indoor bin emptying'));
+  assert.ok(hana.endsWith(',2026-12-25,'));
 });

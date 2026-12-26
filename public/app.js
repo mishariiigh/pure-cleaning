@@ -156,6 +156,14 @@ if (form) {
   }
 }
 
+// Checkbox groups share one name, so they are collected as a list.
+function buildPayload(formData) {
+  const payload = Object.fromEntries(formData.entries());
+  const requiredServices = formData.getAll('requiredServices');
+  if (requiredServices.length) payload.requiredServices = requiredServices;
+  return payload;
+}
+
 function setStatus(message, type) {
   if (!statusBox) return;
   statusBox.textContent = message;
@@ -172,8 +180,7 @@ if (form) {
       return;
     }
 
-    const formData = new FormData(form);
-    const payload = Object.fromEntries(formData.entries());
+    const payload = buildPayload(new FormData(form));
 
     const submitButton = form.querySelector('button[type="submit"]');
     const originalButtonText = submitButton ? submitButton.textContent : '';

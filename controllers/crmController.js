@@ -584,6 +584,11 @@ function customerView(record) {
   };
 }
 
+// Services ticked on the commercial quote form; empty for every other lead.
+function requiredServicesOf(record) {
+  return Array.isArray(record.requiredServices) ? record.requiredServices : [];
+}
+
 function leadView(record) {
   const lead = crmStore.normalizeRecord('leads', record);
   const firstName = lead.firstName || '';
@@ -604,6 +609,7 @@ function leadView(record) {
     estimatedValue: lead.estimatedValue == null ? null : Number(lead.estimatedValue),
     notes: lead.notes || '',
     message: lead.message || '',
+    requiredServices: requiredServicesOf(lead),
     legacySubmissionId: lead.legacySubmissionId || null,
   };
 }
@@ -817,6 +823,8 @@ async function createLeadFromSubmission(submission) {
     estimatedValue: null,
     notes: '',
     message: normalized.message || '',
+    // Left out when empty: Redis scripts rewrite records and turn [] into {}.
+    ...(requiredServicesOf(normalized).length ? { requiredServices: requiredServicesOf(normalized) } : {}),
     legacySubmissionId: normalized.id,
     legacyStatus: normalized.status,
     idempotencyKey: `legacy:${normalized.id}`,
@@ -854,6 +862,7 @@ function legacyVirtualLead(submission) {
     estimatedValue: null,
     notes: normalized.notes || '',
     message: normalized.message || '',
+    requiredServices: requiredServicesOf(normalized),
     createdAt: normalized.receivedAt || null,
     updatedAt: normalized.updatedAt || normalized.receivedAt || null,
     receivedAt: normalized.receivedAt || null,

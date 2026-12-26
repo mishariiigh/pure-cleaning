@@ -20,7 +20,7 @@ Object.assign(process.env, {
 });
 for (const key of ['VERCEL', 'VERCEL_ENV', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) delete process.env[key];
 const { submitQuoteRequest } = require('../controllers/contactController');
-const { FACILITY_TYPES } = require('../utils/quoteDetails');
+const { FACILITY_TYPES, REQUIRED_SERVICES } = require('../utils/quoteDetails');
 
 after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
@@ -133,6 +133,48 @@ test('quote form: invalid values and types are rejected', async () => {
   for (const squareFootage of ['big', '-5', '1.5', '0', 900]) await rejected({ ...HOME, squareFootage }, 'squareFootage');
 });
 
+test('quote form: the form offers exactly the approved required services', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const offered = [...page.matchAll(/<input type="checkbox" name="requiredServices" value="([^"]+)"/g)].map(([, value]) => value);
+  assert.deepEqual(offered, REQUIRED_SERVICES);
+});
+
+test('quote form: required services are stored as a list and in the message', async () => {
+  const chosen = ['Floor cleaning', 'Washroom cleaning and sanitation', 'Floor cleaning'];
+  const { submission, lead } = await accepted({ ...BUSINESS, requiredServices: chosen });
+  const expected = ['Washroom cleaning and sanitation', 'Floor cleaning'];
+  assert.deepEqual(submission.requiredServices, expected);
+  assert.deepEqual(lead.requiredServices, expected);
+  assert.match(lead.message, /Required services: Washroom cleaning and sanitation, Floor cleaning$/);
+});
+
+test('quote form: required services are optional, and ignored for homes', async () => {
+  for (const body of [BUSINESS, { ...BUSINESS, requiredServices: [] }, { ...HOME, requiredServices: ['Floor cleaning'] }]) {
+    const { submission, lead } = await accepted(body);
+    assert.equal('requiredServices' in submission, false);
+    assert.equal('requiredServices' in lead, false);
+    assert.doesNotMatch(lead.message, /Required services/);
+  }
+});
+
+test('quote form: unapproved required services are rejected', async () => {
+  for (const requiredServices of ['Floor cleaning', ['Carpet cleaning'], ['Floor cleaning', 'Waste hauling'], [5], [['Floor cleaning']], { 0: 'Floor cleaning' }, true]) {
+    await rejected({ ...BUSINESS, requiredServices }, 'requiredServices');
+  }
+});
+
+test('quote form: the browser sends every ticked service', () => {
+  const context = vm.createContext({ document: { getElementById: () => null, querySelector: () => null } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8'), context);
+  const data = new FormData();
+  data.append('name', 'Office Omar');
+  assert.equal('requiredServices' in context.buildPayload(data), false);
+  for (const value of REQUIRED_SERVICES) data.append('requiredServices', value);
+  const payload = context.buildPayload(data);
+  assert.equal(payload.name, 'Office Omar');
+  assert.deepEqual([...payload.requiredServices], REQUIRED_SERVICES);
+});
+
 test('quote form: the longest accepted request still fits the CRM message limit', async () => {
   await rejected({ ...BUSINESS, message: 'm'.repeat(1501) }, 'message');
   const { lead } = await accepted({
@@ -141,6 +183,8 @@ test('quote form: the longest accepted request still fits the CRM message limit'
     squareFootage: '9999999',
     frequency: 'Not sure yet',
     message: 'm'.repeat(1500),
+    facilityType: 'Non-Profit Organization',
+    requiredServices: REQUIRED_SERVICES,
   });
   assert.ok(lead.message.length <= 2000, `message is ${lead.message.length} characters`);
 });

@@ -576,6 +576,10 @@ h1, h2, h3 { color: var(--navy); }
   gap: 1.5rem;
 }
 
+.timeline.four-up { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.process-note { margin: 1.5rem 0 0; color: var(--muted); text-align: center; }
+
 .timeline-step {
   background: var(--white);
   border: 1px solid var(--line);
@@ -831,6 +835,33 @@ textarea {
 
 .type-switch input:focus-visible + span { outline: 3px solid var(--aqua-dark); outline-offset: 2px; }
 
+.check-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.check-group legend { margin-bottom: 0.6rem; padding: 0; color: var(--navy); font-weight: 600; }
+
+.quote-form .check-group label {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 52px;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.quote-form .check-group label:hover { border-color: var(--aqua); }
+
+.check-group input { flex-shrink: 0; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--aqua-dark); }
+
 .quote-form [aria-invalid='true'] { border-color: var(--error); }
 
 .quote-form .field-error { color: var(--error); font-size: 0.88rem; font-weight: 600; }
@@ -947,6 +978,14 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
 }
+
+.service-detail-grid.one-up { grid-template-columns: 1fr; }
+
+.service-detail .check-list { margin: 0 0 1.5rem; }
+
+.service-detail .check-list + .button { margin-top: 0; }
+
+.service-detail h4 { margin: 0 0 0.8rem; color: var(--navy); font-size: 1rem; }
 
 .service-detail {
   display: grid;
@@ -1190,7 +1229,8 @@ textarea {
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .area-grid,
   .area-grid.four-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .contract-highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contract-highlights,
+  .timeline.four-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .compliance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1242,7 +1282,8 @@ textarea {
     grid-template-columns: 1fr;
   }
 
-  .timeline { grid-template-columns: 1fr; }
+  .timeline,
+  .timeline.four-up { grid-template-columns: 1fr; }
 
   .service-detail-grid { grid-template-columns: 1fr; }
 
@@ -1267,6 +1308,7 @@ textarea {
   .two-up,
   .three-up,
   .two-col,
+  .check-group,
   .feature-panel,
   .area-grid,
   .area-grid.four-up,

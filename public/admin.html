@@ -909,7 +909,7 @@
         }
         actions.push({ action: 'delete-forever', label: 'Delete permanently', className: 'danger' });
         setDetails(leadContactName(lead), lead.status, `
-          ${detailsList([['Source', escapeHtml(sourceLabel(lead.source))], ['Status', escapeHtml(statusLabel(lead.status))], ['Customer', escapeHtml(customerName(lead.customerId))], ['Phone', escapeHtml(lead.phone)], ['Email', escapeHtml(lead.email)], ['Requested service', escapeHtml(lead.requestedService)], ['Service address', escapeHtml(lead.serviceAddress)], ['Estimated value', lead.estimatedValue == null ? '—' : money(lead.estimatedValue)], ['Message', escapeHtml(lead.message)], ['Internal notes', escapeHtml(lead.notes)], ['Created', escapeHtml(formatDateTime(lead.createdAt || lead.receivedAt))]])}
+          ${detailsList([['Source', escapeHtml(sourceLabel(lead.source))], ['Status', escapeHtml(statusLabel(lead.status))], ['Customer', escapeHtml(customerName(lead.customerId))], ['Phone', escapeHtml(lead.phone)], ['Email', escapeHtml(lead.email)], ['Requested service', escapeHtml(lead.requestedService)], ['Required services', escapeHtml((lead.requiredServices || []).join(', '))], ['Service address', escapeHtml(lead.serviceAddress)], ['Estimated value', lead.estimatedValue == null ? '—' : money(lead.estimatedValue)], ['Message', escapeHtml(lead.message)], ['Internal notes', escapeHtml(lead.notes)], ['Created', escapeHtml(formatDateTime(lead.createdAt || lead.receivedAt))]])}
           ${isLegacy ? '<p class="muted">This is a website enquiry that has not been converted into a CRM lead yet.</p>' : ''}
           <h3 style="color:var(--primary-dark);">Status history</h3>${historyHtml(lead.statusHistory)}
           ${(data.quotes || []).length ? `<h3 style="color:var(--primary-dark);">Quotes</h3>${data.quotes.map((q) => `<div class="cal-row"><span>${escapeHtml(q.service)}</span>${badge(q.status)}<button type="button" class="btn small" data-open-quote="${escapeHtml(q.id)}">Open quote</button></div>`).join('')}` : ''}
@@ -1576,8 +1576,8 @@
       }
       function exportLeadsCsv() {
         const rows = state.filteredLeads || [];
-        const lines = [['Source', 'Status', 'Name', 'Phone', 'Email', 'Requested service', 'Service address', 'Estimated value', 'Created'].join(',')];
-        rows.forEach((lead) => lines.push([sourceLabel(lead.source), statusLabel(lead.status), leadContactName(lead), lead.phone, lead.email, lead.requestedService, lead.serviceAddress, lead.estimatedValue == null ? '' : lead.estimatedValue, lead.createdAt || lead.receivedAt || ''].map(csvEscape).join(',')));
+        const lines = [['Source', 'Status', 'Name', 'Phone', 'Email', 'Requested service', 'Service address', 'Estimated value', 'Created', 'Required Services'].join(',')];
+        rows.forEach((lead) => lines.push([sourceLabel(lead.source), statusLabel(lead.status), leadContactName(lead), lead.phone, lead.email, lead.requestedService, lead.serviceAddress, lead.estimatedValue == null ? '' : lead.estimatedValue, lead.createdAt || lead.receivedAt || '', (lead.requiredServices || []).join('; ')].map(csvEscape).join(',')));
         const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
