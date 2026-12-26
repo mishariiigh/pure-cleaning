@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#123B5D" />
+    <meta name="robots" content="noindex" />
+    <title>Page not found | Pure Cleaning</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="site-header">
+      <div class="container nav-wrap">
+        <a class="brand" href="/" aria-label="Pure Cleaning home">
+          <img class="brand-logo-img" src="/logo.svg" alt="Pure Cleaning logo" width="420" height="112" />
+        </a>
+
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="main-nav"
+          aria-label="Open navigation menu"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="/">Home</a>
+          <details class="nav-menu">
+            <summary>Services</summary>
+            <div class="nav-menu-list">
+              <a href="/services">All services</a>
+              <a href="/services#residential">Residential Cleaning</a>
+              <a href="/commercial#services">Commercial Cleaning</a>
+              <a href="/commercial#industries">Industries We Serve</a>
+            </div>
+          </details>
+          <a href="/commercial">Commercial Contracts</a>
+          <a href="/areas">Areas We Serve</a>
+          <a href="/about">About</a>
+          <a href="/#contact">Contact</a>
+          <a href="/#contact" class="nav-cta">Get a Free Quote</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section class="page-hero">
+        <div class="container">
+          <p class="eyebrow">Error 404</p>
+          <h1>We could not find that page.</h1>
+          <p class="lead">The link may be out of date, or the address may have a typo.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="/">Go to the homepage</a>
+            <a class="button secondary" href="/#contact">Get a Free Quote</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <a class="brand footer-logo-chip" href="/" aria-label="Pure Cleaning home">
+              <img class="brand-logo-img" src="/logo.svg" alt="Pure Cleaning logo" width="420" height="112" />
+            </a>
+            <p>Professional cleaning services designed to make your home and workspace feel fresh, spotless, and welcoming.</p>
+          </div>
+
+          <nav class="footer-col" aria-label="Footer navigation">
+            <h3>Explore</h3>
+            <ul>
+              <li><a href="/">Home</a></li>
+              <li><a href="/services">Services</a></li>
+              <li><a href="/commercial">Commercial Contracts</a></li>
+              <li><a href="/areas">Areas We Serve</a></li>
+              <li><a href="/about">About</a></li>
+              <li><a href="/#faq">FAQ</a></li>
+              <li><a href="/#contact">Contact Us</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
+            </ul>
+          </nav>
+
+          <nav class="footer-col" aria-label="Service links">
+            <h3>Services</h3>
+            <ul>
+              <li><a href="/?service=Residential%20Cleaning#contact">Residential Cleaning</a></li>
+              <li><a href="/?service=Commercial%20Cleaning#contact">Commercial Cleaning</a></li>
+              <li><a href="/?service=Deep%20Cleaning#contact">Deep Cleaning</a></li>
+              <li><a href="/?service=Move%20In%20%2F%20Move%20Out#contact">Move In / Move Out</a></li>
+              <li><a href="/?service=Recurring%20Plan#contact">Recurring Plan</a></li>
+            </ul>
+          </nav>
+
+          <div class="footer-col">
+            <h3>Contact</h3>
+            <ul class="footer-contact">
+              <li><a href="mailto:info@purecleaningco.ca">info@purecleaningco.ca</a></li>
+              <li><a href="tel:+13432977979">(343) 297-7979</a></li>
+              <li>Mon–Sat • 8am–6pm</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <p style="margin: 0;">© <span id="year"></span> Pure Cleaning. All rights reserved.</p>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

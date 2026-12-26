@@ -148,10 +148,10 @@ app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) {
     return next();
   }
-  return res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  return res.status(404).sendFile(path.join(__dirname, 'public', '404.html'));
 });
 
-// 404 fallback
+// 404 fallback for API routes and non-GET requests
 app.use((req, res) => res.status(404).json({ ok: false, error: 'Not found' }));
 
 // Error handler (catches CORS rejection and unexpected errors)

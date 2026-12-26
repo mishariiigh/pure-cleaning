@@ -26,6 +26,14 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.purecleaningco.ca" }],
+      "destination": "https://purecleaningco.ca/:path*",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/:path*",

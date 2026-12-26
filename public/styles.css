@@ -492,6 +492,8 @@ h1, h2, h3 { color: var(--navy); }
 
 .service-card.cta-card .service-link:hover { color: var(--white); }
 
+.service-card .check-list { margin: 0 0 1.5rem; }
+
 /* ---------- Why choose / feature boxes ---------- */
 
 .two-column {
@@ -634,6 +636,8 @@ h1, h2, h3 { color: var(--navy); }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.5rem;
 }
+
+.faq-grid.two-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .faq-item {
   background: var(--gray-bg);
@@ -1019,6 +1023,10 @@ textarea {
 
 .area-grid.four-up .area-card p { margin-bottom: 0; }
 
+.area-line { padding: 2.2rem 0; text-align: center; }
+
+.area-line p { margin: 0; color: var(--navy); font-weight: 600; }
+
 .text-link { color: var(--aqua-dark); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 .legal { max-width: 760px; }
@@ -1213,6 +1221,10 @@ textarea {
   }
 
   .section { padding: 3.2rem 0; }
+
+  .area-line { padding: 2rem 0; }
+
+  .faq-grid.two-up { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 560px) {

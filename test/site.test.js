@@ -89,3 +89,36 @@ test('site: the company phone number is the same everywhere', () => {
   }
   assert.ok(html['/'].includes('"telephone": "+13432977979"'));
 });
+
+test('site: the homepage has only its five sections, in order', () => {
+  const main = html['/'].match(/<main[\s\S]*<\/main>/)[0];
+  const sections = [...main.matchAll(/<section\b([^>]*)>/g)].map(([, attrs]) => (attrs.match(/id="([^"]+)"/) || attrs.match(/class="([^"]+)"/))[1]);
+  assert.deepEqual(sections, ['hero', 'services', 'areas', 'faq', 'contact']);
+  assert.equal(main.match(/class="faq-item"/g).length, 4);
+  assert.doesNotMatch(html['/'], /\u2014/);
+});
+
+test('site: unknown URLs return the 404 page with status 404', async () => {
+  const page = fs.readFileSync(path.join(PUBLIC, '404.html'), 'utf8');
+  for (const route of ['/no-such-page', '/deep/no-such-page', '/images/missing.webp']) {
+    const res = await fetch(base + route);
+    assert.equal(res.status, 404, route);
+    assert.equal(await res.text(), page, route);
+  }
+  // Served at any depth, so its assets and links must not be relative.
+  for (const [, url] of page.matchAll(/(?:href|src)="([^"]+)"/g)) assert.match(url, /^(\/|#|https:|mailto:|tel:)/);
+  assert.match(page, /<meta name="robots" content="noindex"/);
+
+  const api = await fetch(`${base}/api/no-such-route`);
+  assert.equal(api.status, 404);
+  assert.equal((await api.json()).ok, false);
+});
+
+test('site: www redirects permanently to the bare domain', () => {
+  assert.deepEqual(vercelConfig.redirects, [{
+    source: '/:path*',
+    has: [{ type: 'host', value: 'www.purecleaningco.ca' }],
+    destination: 'https://purecleaningco.ca/:path*',
+    statusCode: 301,
+  }]);
+});

@@ -88,12 +88,30 @@ function showFieldErrors(errors) {
   return Boolean(first);
 }
 
+// Same rules and messages as the server (controllers/contactController.js and
+// utils/quoteDetails.js). Keep them in step; test/quote-form.test.js checks this.
+function formatError(name, rawValue) {
+  const value = rawValue.trim();
+  if (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'A valid email is required.';
+  if (name === 'phone' && value && value.replace(/\D/g, '').length < 7) return 'Phone number looks incomplete.';
+  if (
+    name === 'postalCode' &&
+    !/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/.test(value.toUpperCase().replace(/[\s-]/g, ''))
+  ) {
+    return 'Enter a valid postal code, such as K1A 0B1.';
+  }
+  return '';
+}
+
 function findFieldErrors() {
   const errors = {};
   Array.from(form.elements).forEach((field) => {
     if (!field.id || field.disabled || !field.willValidate) return;
     if (field.required && !field.value.trim()) errors[field.name] = 'This field is required.';
-    else if (field.type === 'email' && !field.validity.valid) errors[field.name] = 'Enter a valid email address.';
+    else {
+      const message = formatError(field.name, field.value);
+      if (message) errors[field.name] = message;
+    }
   });
   return errors;
 }

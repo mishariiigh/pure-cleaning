@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pure-quote-form-test-'));
 const submissionsFile = path.join(tmpDir, 'submissions.json');
@@ -138,4 +139,22 @@ test('quote form: a filled spam trap is refused and not stored', async () => {
   assert.equal(res.status, 400);
   assert.match(res.json.error, /info@purecleaningco\.ca/);
   assert.equal(read(submissionsFile).length, count);
+});
+
+test('quote form: the browser and server agree on email, phone and postal code', async () => {
+  const context = vm.createContext({
+    document: { getElementById: () => null, querySelector: () => null },
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8'), context);
+  const samples = {
+    email: ['a@b.co', ' a@b.co ', 'a@b', 'a b@c.co', 'a@@b.co', '.a@b.co', 'jos\u00e9@example.com', 'plain'],
+    phone: ['', '   ', '123456', '1234567', '(613) 123-4567', 'call me', '+1 613 123 4567 x2'],
+    postalCode: ['K1A 0B1', 'k1a0b1', 'K1A-0B1', ' k1a 0b1 ', '12345', 'K1A', 'D1A 0B1', 'K1O 0B1', 'W1A 0B1', 'K1A 0B10'],
+  };
+  for (const [field, values] of Object.entries(samples)) {
+    for (const value of values) {
+      const res = await submit({ ...HOME, [field]: value });
+      assert.equal(context.formatError(field, value), res.json.errors?.[field] || '', `${field}: "${value}"`);
+    }
+  }
 });
