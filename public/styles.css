@@ -695,22 +695,23 @@ h1, h2, h3 { color: var(--navy); }
 .contact-points {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.9rem;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow-md);
 }
 
-.contact-points a,
-.contact-points .contact-point {
+.contact-points > * {
   display: flex;
   align-items: center;
   gap: 1rem;
-  background: var(--white);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 1rem 1.2rem;
-  box-shadow: var(--shadow-sm);
+  margin: 1.2rem 0;
+  padding: 0.4rem 1.3rem;
 }
 
-.contact-points a:hover { border-color: var(--aqua); }
+.contact-points > * + * { border-left: 1px solid var(--line); }
+
+.contact-points a:hover strong { color: var(--aqua-dark); }
 
 .contact-point-icon {
   flex-shrink: 0;
@@ -1256,6 +1257,10 @@ textarea {
   .area-line { padding: 2rem 0; }
 
   .contact-points { grid-template-columns: 1fr; }
+
+  .contact-points > * { margin: 0 1.3rem; padding: 1.1rem 0; }
+
+  .contact-points > * + * { border-left: 0; border-top: 1px solid var(--line); }
 }
 
 @media (max-width: 560px) {
