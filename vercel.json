@@ -28,9 +28,9 @@
   ],
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [{ "type": "host", "value": "www.purecleaningco.ca" }],
-      "destination": "https://purecleaningco.ca/:path*",
+      "destination": "https://purecleaningco.ca/$1",
       "statusCode": 301
     }
   ],

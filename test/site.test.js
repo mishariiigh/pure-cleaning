@@ -116,9 +116,11 @@ test('site: unknown URLs return the 404 page with status 404', async () => {
 
 test('site: www redirects permanently to the bare domain', () => {
   assert.deepEqual(vercelConfig.redirects, [{
-    source: '/:path*',
+    source: '/(.*)', // '/:path*' does not match the bare root on Vercel
     has: [{ type: 'host', value: 'www.purecleaningco.ca' }],
-    destination: 'https://purecleaningco.ca/:path*',
+    destination: 'https://purecleaningco.ca/$1',
     statusCode: 301,
   }]);
+  const source = new RegExp(`^${vercelConfig.redirects[0].source}$`);
+  for (const route of ['/', '/areas', '/deep/page']) assert.match(route, source);
 });
