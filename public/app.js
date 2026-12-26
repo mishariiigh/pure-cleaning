@@ -129,6 +129,9 @@ if (form) {
   });
 }
 
+// The only texts a link may put in the details box (/?details=...#contact)
+const DETAILS_PREFILLS = ['Subcontracting enquiry', 'Post-construction cleaning'];
+
 // Pre-select a service when arriving from a service card (/?service=...#contact)
 if (form) {
   const params = new URLSearchParams(window.location.search);
@@ -139,6 +142,8 @@ if (form) {
   if (facilityParam && Array.from(facilitySelect.options).some((option) => option.value === facilityParam)) {
     facilitySelect.value = facilityParam;
   }
+  const detailsParam = params.get('details');
+  if (DETAILS_PREFILLS.includes(detailsParam)) form.elements.message.value = detailsParam;
   const serviceSelect = form.querySelector('select[name="service"]');
 
   if (serviceParam && serviceSelect) {

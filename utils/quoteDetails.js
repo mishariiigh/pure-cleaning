@@ -8,6 +8,7 @@ const FACILITY_TYPES = [
   'Non-Profit Organization',
   'Warehouse',
   'Apartment Building',
+  'Supportive Housing',
   'Other',
 ];
 const BEDROOMS = ['Studio', '1', '2', '3', '4', '5+'];
@@ -83,4 +84,4 @@ function describeQuote(details, message) {
   return parts.join(' · ') + (message ? `\n\nDetails: ${message}` : '');
 }
 
-module.exports = { readQuoteDetails, describeQuote };
+module.exports = { readQuoteDetails, describeQuote, FACILITY_TYPES };

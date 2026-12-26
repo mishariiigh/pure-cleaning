@@ -11,6 +11,7 @@ const PAGES = { '/': 'index', '/services': 'services', '/commercial': 'commercia
 const html = Object.fromEntries(
   Object.entries(PAGES).map(([route, file]) => [route, fs.readFileSync(path.join(PUBLIC, `${file}.html`), 'utf8')])
 );
+const DETAILS_PREFILLS = [...fs.readFileSync(path.join(PUBLIC, 'app.js'), 'utf8').match(/DETAILS_PREFILLS = \[(.*?)\]/)[1].matchAll(/'([^']+)'/g)].map(([, text]) => text);
 const decode = (text) => text.replace(/&amp;/g, '&').replace(/&quot;/g, '"');
 
 let server;
@@ -55,7 +56,11 @@ test('site: internal links, anchors and images all resolve', () => {
       const target = html[url.pathname];
       assert.ok(target, `${route} links to missing page ${raw}`);
       if (url.hash) assert.ok(target.includes(`id="${url.hash.slice(1)}"`), `${route} links to missing anchor ${raw}`);
-      for (const value of url.searchParams.values()) {
+      for (const [key, value] of url.searchParams) {
+        if (key === 'details') {
+          assert.ok(DETAILS_PREFILLS.includes(value), `${raw} is not an allowed details prefill`);
+          continue;
+        }
         assert.ok(value === 'Commercial Cleaning' || decode(html['/']).includes(`<option value="${value}">`), `${raw} is not a form option`);
       }
     }

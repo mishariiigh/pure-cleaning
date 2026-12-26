@@ -20,6 +20,7 @@ Object.assign(process.env, {
 });
 for (const key of ['VERCEL', 'VERCEL_ENV', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN']) delete process.env[key];
 const { submitQuoteRequest } = require('../controllers/contactController');
+const { FACILITY_TYPES } = require('../utils/quoteDetails');
 
 after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
@@ -99,6 +100,17 @@ test('quote form: commercial answers reach the submission and the CRM lead', asy
     lead.message,
     'Commercial enquiry · Company: Example Community Org · Facility: Non-Profit Organization · Postal code: M5V 3L9 · Approx. size: 4500 sq ft · Frequency: Weekly'
   );
+});
+
+test('quote form: the form and server offer the same facility types', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const select = page.match(/<select id="field-facilityType"[\s\S]*?<\/select>/)[0];
+  const options = [...select.matchAll(/<option value="([^"]+)"/g)].map(([, value]) => value);
+  assert.ok(options.includes('Supportive Housing'));
+  assert.deepEqual(options, FACILITY_TYPES);
+  const { submission, lead } = await accepted({ ...BUSINESS, facilityType: 'Supportive Housing' });
+  assert.equal(submission.facilityType, 'Supportive Housing');
+  assert.match(lead.message, /Facility: Supportive Housing/);
 });
 
 test('quote form: each required field is enforced for its own customer type', async () => {
