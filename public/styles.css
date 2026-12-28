@@ -633,8 +633,9 @@ h1, h2, h3 { color: var(--navy); }
 
 /* ---------- FAQ ---------- */
 
-.faq-block { display: grid; gap: 0.9rem; margin-top: 1.5rem; }
+.faq-block { display: grid; gap: 0.9rem; margin-top: 2.5rem; }
 
+.quote-heading h2,
 .faq-block h2 {
   margin: 0 0 0.6rem;
   font-size: clamp(1.5rem, 2.4vw, 2rem);
@@ -694,17 +695,16 @@ h1, h2, h3 { color: var(--navy); }
 
 /* ---------- Contact / quote form ---------- */
 
-/* Contact card beside the form; the questions span both columns below. */
-.contact-stack {
-  display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
-  align-items: start;
-  gap: 1.5rem;
-}
+.contact-stack { display: grid; gap: 1.5rem; max-width: 920px; margin: 0 auto; }
 
-.contact-stack .faq-block { grid-column: 1 / -1; width: 100%; max-width: 920px; margin-inline: auto; }
+.quote-heading { margin-top: 2.5rem; text-align: center; }
+
+.quote-heading p { margin: 0.6rem 0 0; color: var(--muted); }
 
 .contact-points {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -1108,9 +1108,27 @@ textarea {
 
 .area-grid.four-up .area-card p { margin-bottom: 0; }
 
-.area-line { padding: 2.2rem 0; text-align: center; }
+.area-line { padding: 2.2rem 0; }
 
-.area-line p { margin: 0; color: var(--navy); font-weight: 600; }
+.area-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem 1.5rem;
+  margin: 0;
+  padding: 1.3rem 1.6rem;
+  list-style: none;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow-md);
+}
+
+.area-bar li { display: flex; align-items: center; gap: 0.9rem; }
+
+.area-bar strong { display: block; color: var(--navy); line-height: 1.3; }
+
+.area-bar small { color: var(--muted); font-size: 0.9rem; }
 
 .text-link { color: var(--aqua-dark); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
@@ -1237,7 +1255,7 @@ textarea {
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1020px) {
-  .contact-stack { grid-template-columns: minmax(0, 1fr); }
+  .area-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .three-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .area-grid,
@@ -1312,6 +1330,10 @@ textarea {
 }
 
 @media (max-width: 560px) {
+  .area-bar { grid-template-columns: 1fr; }
+
+  .area-bar .button { width: 100%; }
+
   .two-up,
   .three-up,
   .two-col,
