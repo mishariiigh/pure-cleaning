@@ -694,26 +694,38 @@ h1, h2, h3 { color: var(--navy); }
 
 /* ---------- Contact / quote form ---------- */
 
-.contact-stack { display: grid; gap: 1.5rem; max-width: 920px; margin: 0 auto; }
+/* Contact card beside the form; the questions span both columns below. */
+.contact-stack {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.contact-stack .faq-block { grid-column: 1 / -1; width: 100%; max-width: 920px; margin-inline: auto; }
 
 .contact-points {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   background: var(--white);
   border: 1px solid var(--line);
   border-radius: 24px;
+  padding: 2rem;
   box-shadow: var(--shadow-md);
 }
 
-.contact-points > * {
+.contact-points h3 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
+
+.contact-points p { margin: 0.6rem 0 0.8rem; color: var(--muted); }
+
+.contact-points > a,
+.contact-points > .contact-point {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: 1.2rem 0;
-  padding: 0.4rem 1.3rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
 }
 
-.contact-points > * + * { border-left: 1px solid var(--line); }
+.contact-points > :last-child { padding-bottom: 0; }
 
 .contact-points a:hover strong { color: var(--aqua-dark); }
 
@@ -1225,6 +1237,7 @@ textarea {
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1020px) {
+  .contact-stack { grid-template-columns: minmax(0, 1fr); }
   .three-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
   .area-grid,
@@ -1296,12 +1309,6 @@ textarea {
   .section { padding: 3.2rem 0; }
 
   .area-line { padding: 2rem 0; }
-
-  .contact-points { grid-template-columns: 1fr; }
-
-  .contact-points > * { margin: 0 1.3rem; padding: 1.1rem 0; }
-
-  .contact-points > * + * { border-left: 0; border-top: 1px solid var(--line); }
 }
 
 @media (max-width: 560px) {
@@ -1324,7 +1331,8 @@ textarea {
   .hero-actions .button,
   .cta-panel .button { width: 100%; }
 
-  .quote-form { padding: 1.4rem; }
+  .quote-form,
+  .contact-points { padding: 1.4rem; }
 
   .footer-grid { grid-template-columns: 1fr; gap: 2rem; }
 

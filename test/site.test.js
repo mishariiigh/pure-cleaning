@@ -77,7 +77,7 @@ test('site: FAQ structured data matches the visible questions', () => {
   const visible = [...page.matchAll(/<details class="faq-item">\s*<summary><h3>(.*?)<\/h3><\/summary>\s*<p>(.*?)<\/p>/g)].map(([, q, a]) => [decode(q), decode(a)]);
   const blocks = [...page.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
   const faq = blocks.find((block) => block['@type'] === 'FAQPage').mainEntity.map((item) => [item.name, item.acceptedAnswer.text]);
-  assert.equal(visible.length, 4);
+  assert.equal(visible.length, 12);
   assert.deepEqual(faq, visible);
 });
 
