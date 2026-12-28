@@ -129,10 +129,10 @@ if (form) {
   });
 }
 
-// The only texts a link may put in the details box (/?details=...#contact)
+// The only texts a link may put in the details box (/?details=...#quote)
 const DETAILS_PREFILLS = ['Subcontracting enquiry', 'Post-construction cleaning'];
 
-// Pre-select a service when arriving from a service card (/?service=...#contact)
+// Pre-select a service when arriving from a service card (/?service=...#quote)
 if (form) {
   const params = new URLSearchParams(window.location.search);
   const serviceParam = params.get('service');

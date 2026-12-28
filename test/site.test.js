@@ -72,6 +72,15 @@ test('site: internal links, anchors and images all resolve', () => {
   }
 });
 
+test('site: quote links open the quote form and contact links open the contact card', () => {
+  const pages = { ...html, '/404': fs.readFileSync(path.join(PUBLIC, '404.html'), 'utf8') };
+  for (const [route, page] of Object.entries(pages)) {
+    const links = [...page.matchAll(/<a\b[^>]*href="([^"]*)#(contact|quote)"[^>]*>\s*([^<]*)/g)];
+    assert.ok(links.some(([, , id]) => id === 'quote'), route);
+    for (const [, , id, text] of links) assert.equal(id, /^Contact( Us)?$/.test(text.trim()) ? 'contact' : 'quote', `${route}: ${text}`);
+  }
+});
+
 test('site: FAQ structured data matches the visible questions', () => {
   const page = html['/'];
   const visible = [...page.matchAll(/<details class="faq-item">\s*<summary><h3>(.*?)<\/h3><\/summary>\s*<p>(.*?)<\/p>/g)].map(([, q, a]) => [decode(q), decode(a)]);
@@ -142,7 +151,7 @@ test('site: the services page covers home cleaning only and keeps its links', ()
     ['Standard Home Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning']);
   assert.match(main, /<article class="service-detail" id="residential">/);
   for (const service of ['Residential%20Cleaning', 'Deep%20Cleaning', 'Move%20In%20%2F%20Move%20Out', 'Recurring%20Plan']) {
-    assert.ok(main.includes(`href="/?service=${service}#contact"`), service);
+    assert.ok(main.includes(`href="/?service=${service}#quote"`), service);
   }
   assert.doesNotMatch(main, /commercial|business|office|oven|fridge|window|wall/i);
   // The shared social image has its own alt text; everything else is about homes.
