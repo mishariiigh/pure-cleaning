@@ -635,7 +635,6 @@ h1, h2, h3 { color: var(--navy); }
 
 .faq-block { display: grid; gap: 0.9rem; margin-top: 2.5rem; }
 
-.quote-heading h2,
 .faq-block h2 {
   margin: 0 0 0.6rem;
   font-size: clamp(1.5rem, 2.4vw, 2rem);
@@ -697,9 +696,7 @@ h1, h2, h3 { color: var(--navy); }
 
 .contact-stack { display: grid; gap: 1.5rem; max-width: 920px; margin: 0 auto; }
 
-.quote-heading { margin-top: 2.5rem; text-align: center; }
-
-.quote-heading p { margin: 0.6rem 0 0; color: var(--muted); }
+.page-grid.contact-grid { align-items: center; }
 
 .contact-points {
   width: 100%;
@@ -712,7 +709,7 @@ h1, h2, h3 { color: var(--navy); }
   box-shadow: var(--shadow-md);
 }
 
-.contact-points h3 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
+.contact-points h2 { margin: 0; font-size: 1.4rem; line-height: 1.2; }
 
 .contact-points p { margin: 0.6rem 0 0.8rem; color: var(--muted); }
 

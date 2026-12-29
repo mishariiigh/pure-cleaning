@@ -8,7 +8,7 @@ const vercelConfig = require('../vercel.json');
 const app = require('../server');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
-const PAGES = { '/': 'index', '/services': 'services', '/commercial': 'commercial', '/areas': 'areas', '/about': 'about', '/privacy': 'privacy' };
+const PAGES = { '/': 'index', '/services': 'services', '/commercial': 'commercial', '/areas': 'areas', '/about': 'about', '/contact': 'contact', '/privacy': 'privacy' };
 const html = Object.fromEntries(
   Object.entries(PAGES).map(([route, file]) => [route, fs.readFileSync(path.join(PUBLIC, `${file}.html`), 'utf8')])
 );
@@ -72,13 +72,22 @@ test('site: internal links, anchors and images all resolve', () => {
   }
 });
 
-test('site: quote links open the quote form and contact links open the contact card', () => {
+test('site: quote links open the quote form and contact links open the contact page', () => {
   const pages = { ...html, '/404': fs.readFileSync(path.join(PUBLIC, '404.html'), 'utf8') };
   for (const [route, page] of Object.entries(pages)) {
-    const links = [...page.matchAll(/<a\b[^>]*href="([^"]*)#(contact|quote)"[^>]*>\s*([^<]*)/g)];
-    assert.ok(links.some(([, , id]) => id === 'quote'), route);
-    for (const [, , id, text] of links) assert.equal(id, /^Contact( Us)?$/.test(text.trim()) ? 'contact' : 'quote', `${route}: ${text}`);
+    const links = [...page.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>\s*([^<]*)/g)].map(([, href, text]) => [href, text.trim()]);
+    assert.ok(links.some(([href]) => href.endsWith('#quote')), route);
+    assert.ok(links.every(([href]) => !href.endsWith('#contact')), route);
+    const contact = links.filter(([, text]) => /^Contact( Us)?$/.test(text));
+    assert.deepEqual(contact.map(([href]) => href), ['/contact', '/contact'], route);
   }
+});
+
+test('site: the contact page has the contact details and the homepage does not', () => {
+  const card = html['/contact'].match(/<main[\s\S]*<\/main>/)[0];
+  for (const text of ['href="mailto:info@purecleaningco.ca"', 'href="tel:+13432977979"', '(343) 297-7979', 'Mon–Sat • 8am–6pm']) assert.ok(card.includes(text), text);
+  assert.doesNotMatch(html['/'], /contact-points|href="(tel|mailto):/);
+  assert.ok(fs.readFileSync(path.join(PUBLIC, 'sitemap.xml'), 'utf8').includes('https://purecleaningco.ca/contact<'));
 });
 
 test('site: the menu has one commercial link, Commercial Cleaning', () => {
@@ -111,19 +120,16 @@ test('site: the company phone number is the same everywhere', () => {
     for (const [, number] of page.matchAll(/(?:tel:|"telephone": ")([+\d]+)/g)) assert.equal(number, '+13432977979', route);
     assert.doesNotMatch(page, /555[\s.-]?01\d\d/, `${route} has a fictional number`);
   }
-  assert.ok(html['/'].includes('<a href="tel:+13432977979">'));
   assert.ok(html['/'].includes('"telephone": "+13432977979"'));
 });
 
 test('site: the homepage has only its four sections, in order', () => {
   const main = html['/'].match(/<main[\s\S]*<\/main>/)[0];
   const sections = [...main.matchAll(/<section\b([^>]*)>/g)].map(([, attrs]) => (attrs.match(/id="([^"]+)"/) || attrs.match(/class="([^"]+)"/))[1]);
-  assert.deepEqual(sections, ['hero', 'services', 'areas', 'contact']);
-  // Inside the contact section: cards, then the form, then the questions
-  const contact = main.slice(main.indexOf('id="contact"'));
-  const order = ['class="contact-points"', 'id="contact-form"', 'id="faq"'].map((part) => contact.indexOf(part));
-  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), 'cards, form, questions');
-  for (const route of ['/', '/about', '/privacy']) assert.doesNotMatch(html[route], /\u2014/, route);
+  assert.deepEqual(sections, ['hero', 'services', 'areas', 'quote']);
+  const quote = main.slice(main.indexOf('id="quote"'));
+  assert.ok(quote.indexOf('id="contact-form"') > 0 && quote.indexOf('id="faq"') > quote.indexOf('id="contact-form"'), 'form, then questions');
+  for (const route of ['/', '/about', '/contact', '/privacy']) assert.doesNotMatch(html[route], /\u2014/, route);
 });
 
 test('site: unknown URLs return the 404 page with status 404', async () => {
