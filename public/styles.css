@@ -1143,13 +1143,6 @@ textarea {
 
 /* ---------- Commercial contracts ---------- */
 
-.contract-highlights {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
 .contract-highlight {
   background: var(--white);
   border: 1px solid var(--line);
@@ -1183,9 +1176,10 @@ textarea {
 
 .compliance-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.5rem;
-  margin-top: 2rem;
+  max-width: 760px;
+  margin: 2rem auto 0;
 }
 
 /* ---------- Footer ---------- */
@@ -1197,12 +1191,14 @@ textarea {
 
 .footer-grid {
   display: grid;
-  grid-template-columns: 1.3fr 0.8fr 0.9fr 1fr;
+  grid-template-columns: 1.6fr 1fr 1fr;
   gap: 2.5rem;
   padding: 3.5rem 0 2.5rem;
 }
 
 .footer-logo-chip {
+  justify-self: start;
+  width: fit-content;
   background: var(--white);
   border-radius: 14px;
   padding: 0.55rem 0.9rem;
@@ -1235,8 +1231,6 @@ textarea {
 
 .footer-col a:hover { color: var(--aqua); }
 
-.footer-contact li { display: flex; gap: 0.55rem; align-items: flex-start; }
-
 .footer-bottom {
   border-top: 1px solid rgba(255, 255, 255, 0.14);
   padding: 1.2rem 0;
@@ -1258,11 +1252,10 @@ textarea {
   .area-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .three-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer-grid { grid-template-columns: 1fr 1fr; }
+  .footer-brand { grid-column: 1 / -1; }
   .area-grid,
   .area-grid.four-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .contract-highlights,
   .timeline.four-up { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .compliance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1120px) {
@@ -1341,7 +1334,6 @@ textarea {
   .feature-panel,
   .area-grid,
   .area-grid.four-up,
-  .contract-highlights,
   .compliance-grid {
     grid-template-columns: 1fr;
   }

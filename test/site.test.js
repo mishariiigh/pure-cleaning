@@ -81,6 +81,14 @@ test('site: quote links open the quote form and contact links open the contact c
   }
 });
 
+test('site: the menu has one commercial link, Commercial Cleaning', () => {
+  for (const [route, page] of Object.entries(html)) {
+    const nav = page.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)[0];
+    assert.deepEqual([...nav.matchAll(/<a href="\/commercial"[^>]*>(.*?)<\/a>/g)].map(([, text]) => text), ['Commercial Cleaning'], route);
+    assert.doesNotMatch(page, />Commercial Contracts</, route);
+  }
+});
+
 test('site: FAQ structured data matches the visible questions', () => {
   const page = html['/'];
   const visible = [...page.matchAll(/<details class="faq-item">\s*<summary><h3>(.*?)<\/h3><\/summary>\s*<p>(.*?)<\/p>/g)].map(([, q, a]) => [decode(q), decode(a)]);
@@ -99,10 +107,11 @@ test('site: public pages do not link to staff areas, which are kept out of searc
 
 test('site: the company phone number is the same everywhere', () => {
   for (const [route, page] of Object.entries(html)) {
-    assert.ok(page.includes('<a href="tel:+13432977979">(343) 297-7979</a>'), `${route} footer`);
+    assert.doesNotMatch(page.match(/<footer[\s\S]*<\/footer>/)[0], /tel:|mailto:/, `${route} footer has no contact details`);
     for (const [, number] of page.matchAll(/(?:tel:|"telephone": ")([+\d]+)/g)) assert.equal(number, '+13432977979', route);
     assert.doesNotMatch(page, /555[\s.-]?01\d\d/, `${route} has a fictional number`);
   }
+  assert.ok(html['/'].includes('<a href="tel:+13432977979">'));
   assert.ok(html['/'].includes('"telephone": "+13432977979"'));
 });
 
