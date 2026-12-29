@@ -84,7 +84,7 @@ test('site: quote links open the quote form and contact links open the contact c
 test('site: the menu has one commercial link, Commercial Cleaning', () => {
   for (const [route, page] of Object.entries(html)) {
     const nav = page.match(/<nav class="main-nav"[\s\S]*?<\/nav>/)[0];
-    assert.deepEqual([...nav.matchAll(/<a href="\/commercial"[^>]*>(.*?)<\/a>/g)].map(([, text]) => text), ['Commercial Cleaning'], route);
+    assert.deepEqual([...nav.matchAll(/<a href="\/commercial[^"]*"[^>]*>(.*?)<\/a>/g)].map(([, text]) => text), ['Commercial Cleaning'], route);
     assert.doesNotMatch(page, />Commercial Contracts</, route);
   }
 });
