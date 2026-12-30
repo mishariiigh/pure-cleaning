@@ -165,7 +165,7 @@ test('site: the services page covers home cleaning only and keeps its links', ()
   assert.deepEqual([...main.matchAll(/<article class="service-detail"[\s\S]*?<h3>(.*?)<\/h3>/g)].map(([, name]) => name),
     ['Standard Home Cleaning', 'Deep Cleaning', 'Move-In / Move-Out Cleaning']);
   assert.match(main, /<article class="service-detail" id="residential">/);
-  for (const service of ['Residential%20Cleaning', 'Deep%20Cleaning', 'Move%20In%20%2F%20Move%20Out', 'Recurring%20Plan']) {
+  for (const service of ['Residential%20Cleaning', 'Deep%20Cleaning', 'Move%20In%20%2F%20Move%20Out']) {
     assert.ok(main.includes(`href="/?service=${service}#quote"`), service);
   }
   assert.doesNotMatch(main, /commercial|business|office|oven|fridge|window|wall/i);
@@ -181,6 +181,22 @@ test('site: the commercial page shows the four contract steps and no unconfirmed
   assert.ok(page.includes('The process may vary depending on contract requirements.'));
   assert.ok(page.includes('Contract-specific qualifications and supporting documentation are available upon request, where applicable.'));
   assert.doesNotMatch(page, /note on qualifications|quality inspection|carpet|stripping|waxing|hauling/i);
+});
+
+test('site: every commercial service has a photo and a proposal link, and RFPs can be sent', () => {
+  const page = html['/commercial'];
+  const cards = page.match(/<article class="service-detail[\s\S]*?<\/article>/g);
+  assert.equal(cards.length, 8);
+  for (const card of cards) {
+    assert.match(card, /<img /);
+    assert.match(card, /<a class="service-link" href="[^"]*#quote"/);
+  }
+  assert.match(page, /details=RFP%20%2F%20RFQ%20submission#quote">Send Us Your RFP \/ RFQ</);
+});
+
+test('site: recurring visits are a frequency, not a separate service', () => {
+  for (const [route, page] of Object.entries(html)) assert.doesNotMatch(page, /Recurring(%20| )Plan/, route);
+  assert.match(html['/'], /<option value="Weekly">/);
 });
 
 test('site: the admin leads export has a Required Services column', async () => {

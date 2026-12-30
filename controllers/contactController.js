@@ -9,7 +9,7 @@ const VALID_SERVICES = [
   'Commercial Cleaning',
   'Deep Cleaning',
   'Move In / Move Out',
-  'Recurring Plan',
+  'Recurring Plan', // no longer offered on the site; kept for already open pages
 ];
 
 const QUOTE_STATUSES = submissionStore.QUOTE_STATUSES;

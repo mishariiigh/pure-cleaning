@@ -130,7 +130,7 @@ if (form) {
 }
 
 // The only texts a link may put in the details box (/?details=...#quote)
-const DETAILS_PREFILLS = ['Subcontracting enquiry', 'Post-construction cleaning'];
+const DETAILS_PREFILLS = ['Subcontracting enquiry', 'Post-construction cleaning', 'RFP / RFQ submission'];
 
 // Pre-select a service when arriving from a service card (/?service=...#quote)
 if (form) {
